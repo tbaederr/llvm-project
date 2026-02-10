@@ -83,6 +83,15 @@ protected:
   llvm::SmallVector<SmallVector<Local, 8>, 2> Descriptors;
   std::optional<SourceInfo> LocOverride = std::nullopt;
 
+  unsigned currentCodeSize() const { return Code.size(); }
+
+  void registerExceptionHandler(uint32_t TryIndex, uint32_t ParentTry,
+                                unsigned Target, QualType T,
+                                bool IsCleanup = false) {
+    ExceptionTable.emplace_back(TryBlockID(TryIndex, ParentTry), Target, T,
+                                IsCleanup);
+  }
+
 private:
   /// Current compilation context.
   Context &Ctx;
@@ -98,6 +107,7 @@ private:
   llvm::DenseMap<LabelTy, llvm::SmallVector<unsigned, 5>> LabelRelocs;
   /// Program code.
   llvm::SmallVector<std::byte> Code;
+  llvm::SmallVector<ExceptionTableEntry, 0> ExceptionTable;
   /// Opcode to expression mapping.
   SourceMap SrcMap;
 

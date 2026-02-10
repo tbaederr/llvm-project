@@ -271,6 +271,7 @@ public:
 
   /// Whether variables of this descriptor need their destructor called or not.
   bool hasTrivialDtor() const;
+  bool hasNothrowDtor() const;
 
   /// Returns the kind of dynamic allocation source of this block.
   static DynAllocKind getDynAllocKindForExpr(const Expr *E);
@@ -278,8 +279,6 @@ public:
   DynAllocKind getDynAllocKind() const {
     return asExpr() ? getDynAllocKindForExpr(asExpr()) : DynAllocKind::None;
   }
-  /// Checks if the descriptor is of a dynamic allocation.
-  bool isDynAlloc() const { return getDynAllocKind() != DynAllocKind::None; }
 
   /// Compute the alignment for a dynamic allocation.
   CharUnits computeAlignForDynamicAlloc(const ASTContext &Ctx) const;

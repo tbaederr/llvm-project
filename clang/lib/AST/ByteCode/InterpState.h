@@ -15,6 +15,7 @@
 
 #include "Context.h"
 #include "DynamicAllocator.h"
+#include "Exceptions.h"
 #include "Floating.h"
 #include "FrameAllocator.h"
 #include "Function.h"
@@ -34,6 +35,15 @@ struct StdAllocatorCaller {
   const Expr *Call = nullptr;
   QualType AllocType;
   explicit operator bool() { return Call; }
+};
+
+struct ThrowTrap {
+  unsigned ExceptionsBefore = 0;
+  /// Whether an exception was already propagating when the trap was pushed,
+  /// e.g. a destructor called while unwinding.
+  bool InFlightBefore = false;
+  ThrowTrap(unsigned A, bool InFlight)
+      : ExceptionsBefore(A), InFlightBefore(InFlight) {}
 };
 
 // FIXME: Create one for the "checking potential constant expression"
@@ -86,6 +96,8 @@ public:
 
     deallocateWithPointers(B);
   }
+
+  llvm::SmallVector<ThrowTrap, 0> ThrowTraps;
 
   /// Delegates source mapping to the mapper.
   SourceInfo getSource(CodePtr PC) const { return M->getSource(PC); }
@@ -242,6 +254,16 @@ public:
     --FrameDepth;
   }
 
+  bool hasException() const { return !ThrownValues.empty(); }
+  ThrowValue &getExceptionObject() { return ThrownValues.back(); }
+  /// Thrown and not yet caught.
+  bool hasInFlightException() const {
+    return hasException() && ThrownValues.back().Thrown &&
+           !ThrownValues.back().Caught;
+  }
+  void appendException(ThrowValue &&V) { ThrownValues.push_back(std::move(V)); }
+  void popException() { ThrownValues.pop_back(); }
+
 private:
   friend class EvaluationResult;
   friend class InterpStateCCOverride;
@@ -284,11 +306,12 @@ public:
   const bool InfiniteSteps = false;
   /// ID identifying this evaluation.
   const unsigned EvalID;
-  unsigned FrameDepth = 0;
 
+  unsigned FrameDepth = 0;
   unsigned StringID = 0;
 
   EvaluationKind EvalKind = EvaluationKind::None;
+  llvm::SmallVector<ThrowValue, 0> ThrownValues;
 
   /// Things needed to do speculative execution.
   SmallVectorImpl<PartialDiagnosticAt> *PrevDiags = nullptr;

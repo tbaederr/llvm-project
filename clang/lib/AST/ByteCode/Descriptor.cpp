@@ -455,7 +455,7 @@ QualType Descriptor::getDataType(const ASTContext &Ctx) const {
     return ElemType;
   };
 
-  if (isDynAlloc())
+  if (getDynAllocKind() != DynAllocKind::None)
     return MakeArrayType(asExpr()->getType()->getPointeeType());
 
   return getType();
@@ -482,6 +482,21 @@ bool Descriptor::hasTrivialDtor() const {
     return true;
   // Composite arrays.
   return ElemDesc->hasTrivialDtor();
+}
+
+bool Descriptor::hasNothrowDtor() const {
+  if (isPrimitive() || isPrimitiveArray())
+    return true;
+
+  if (isRecord()) {
+    assert(ElemRecord);
+    return ElemRecord->hasNothrowDtor();
+  }
+
+  if (!ElemDesc)
+    return true;
+  // Composite arrays.
+  return ElemDesc->hasNothrowDtor();
 }
 
 bool Descriptor::isUnion() const { return isRecord() && ElemRecord->isUnion(); }

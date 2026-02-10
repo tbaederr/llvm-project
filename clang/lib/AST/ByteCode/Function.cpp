@@ -66,3 +66,21 @@ SourceInfo Function::getSource(CodePtr PC) const {
   unsigned Offset = PC - getCodeBegin();
   return SrcMap.findSourceForOffset(Offset);
 }
+
+std::optional<ExceptionTableEntry>
+Function::findCatchHandler(uint32_t TryIndex, QualType Ty,
+                           const ASTContext &ASTCtx) const {
+  // Innermost try block first, then the enclosing ones.
+  while (TryIndex != TryBlockID::None) {
+    uint32_t ParentTry = TryBlockID::None;
+    for (const auto &E : ExceptionTable) {
+      if (E.TryID.ID != TryIndex)
+        continue;
+      if (E.canCatch(Ty, ASTCtx))
+        return E;
+      ParentTry = E.TryID.ParentID;
+    }
+    TryIndex = ParentTry;
+  }
+  return std::nullopt;
+}

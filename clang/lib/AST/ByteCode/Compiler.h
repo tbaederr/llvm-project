@@ -28,8 +28,16 @@ class QualType;
 
 namespace interp {
 
+template <class Emitter> class ExceptionObjectCleanup;
+template <class Emitter> class SubobjectCleanupScope;
+template <class Emitter> class NewAllocCleanup;
+template <class Emitter> class DtorSubobjectsCleanup;
+template <class Emitter> class DelegatingCtorCleanup;
+template <class Emitter> class ArrayDestroyCleanup;
+template <class Emitter> class ArrayElemsCleanup;
 template <class Emitter> class LocalScope;
 template <class Emitter> class VariableScope;
+template <class Emitter> class CleanupScope;
 template <class Emitter> class DeclScope;
 template <class Emitter> class InitLinkScope;
 template <class Emitter> class InitStackScope;
@@ -109,7 +117,7 @@ struct VarCreationState {
   bool notCreated() const { return !S; }
 };
 
-enum class ScopeKind { Block, FullExpression, Call };
+enum class ScopeKind { Block, FullExpression, Call, Catch };
 
 /// Compilation context for expressions.
 template <class Emitter>
@@ -275,8 +283,9 @@ protected:
                               const Expr *Condition) override;
 
 protected:
-  /// Emits scope cleanup instructions.
-  bool emitCleanup();
+  /// Emits scope cleanup instructions until we hit the \p Stop scope in the
+  /// chain.
+  bool emitCleanup(const CleanupScope<Emitter> *Stop = nullptr);
 
   /// Returns a record type from a record or pointer type.
   const RecordType *getRecordTy(QualType Ty);
@@ -361,8 +370,16 @@ protected:
   UnsignedOrNone allocateTemporary(const Expr *E);
 
 private:
-  friend class VariableScope<Emitter>;
+  friend class ExceptionObjectCleanup<Emitter>;
+  friend class SubobjectCleanupScope<Emitter>;
+  friend class NewAllocCleanup<Emitter>;
+  friend class DtorSubobjectsCleanup<Emitter>;
+  friend class DelegatingCtorCleanup<Emitter>;
+  friend class ArrayDestroyCleanup<Emitter>;
+  friend class ArrayElemsCleanup<Emitter>;
   friend class LocalScope<Emitter>;
+  friend class VariableScope<Emitter>;
+  friend class CleanupScope<Emitter>;
   friend class DeclScope<Emitter>;
   friend class InitLinkScope<Emitter>;
   friend class InitStackScope<Emitter>;
@@ -437,6 +454,9 @@ private:
                              const BinaryOperator *E);
   bool emitRecordDestructionPop(const Record *R, SourceInfo Loc);
   bool emitDestructionPop(const Descriptor *Desc, SourceInfo Loc);
+  bool emitArrayElemsDestructionPop(const Descriptor *ElemDesc, unsigned N,
+                                    ArrayDestroyCleanup<Emitter> *Cleanup,
+                                    SourceInfo Loc);
   bool emitDummyPtr(DeclOrExpr D, const Expr *E, bool CU = false);
   bool emitFloat(const APFloat &F, SourceInfo Info);
   unsigned collectBaseOffset(const QualType BaseType,
@@ -468,13 +488,35 @@ private:
   }
 
   bool compileConstructor(const CXXConstructorDecl *Ctor);
+  bool compileConstructorBody(const CXXConstructorDecl *Ctor, const Stmt *Body);
+  bool compileTryConstructor(const CXXConstructorDecl *Ctor);
+
   bool compileDestructor(const CXXDestructorDecl *Dtor);
+  bool compileDestructorBody(const CXXDestructorDecl *Dtor, const Stmt *Body);
+  bool compileTryDestructor(const CXXDestructorDecl *Dtor);
   bool compileUnionAssignmentOperator(const CXXMethodDecl *MD);
 
   bool checkLiteralType(const Expr *E);
   bool maybeEmitDeferredVarInit(const VarDecl *VD);
 
   bool refersToUnion(const Expr *E);
+
+  bool emitFunctionReturn(const FunctionDecl *FD, OptPrimType ReturnType);
+
+  bool call(const Function *Func, SourceInfo Loc);
+  bool emitCallAndCatch(bool MayThrow, SourceInfo Loc,
+                        llvm::function_ref<bool()> EmitCall);
+  bool
+  emitSubobjectCleanupScope(std::optional<SubobjectCleanupScope<Emitter>> &SCS,
+                            QualType QT, unsigned NumInits, const Expr *E);
+  bool isTerminating() const;
+  bool emitUnwindScopes(SourceInfo Loc);
+  bool emitUnwindScopes(SourceInfo Loc, CleanupScope<Emitter> *From);
+  uint32_t currentTryIndex() const;
+  bool emitTryCleanupPad(const CXXTryStmt *S, uint32_t TryIndex,
+                         uint32_t ParentTry);
+  bool emitCatchHandlers(const CXXTryStmt *S, uint32_t TryIndex,
+                         uint32_t ParentTry, bool IsFunctionTryBlock = false);
 
 protected:
   /// Variable to storage mapping.
@@ -485,6 +527,13 @@ protected:
 
   /// Current scope.
   VariableScope<Emitter> *VarScope = nullptr;
+  /// Innermost entry of the cleanup stack; see CleanupScope.
+  CleanupScope<Emitter> *Cleanups = nullptr;
+  /// Record of the object being returned while the return's cleanups are
+  /// emitted; destroyed first when unwinding.
+  const Record *PendingReturnValue = nullptr;
+  /// Number of try blocks in the function, for try block indices.
+  uint32_t NumTryBlocks = 0;
 
   /// Current argument index. Needed to emit ArrayInitIndexExpr.
   std::optional<uint64_t> ArrayIndex;
@@ -516,9 +565,6 @@ protected:
   CaseMap CaseLabels;
   /// Stack of label information for loops and switch statements.
   llvm::SmallVector<LabelInfo> LabelInfoStack;
-  /// In a destructor body: where a return jumps to, so the subobjects are
-  /// still destroyed. See compileDestructor().
-  OptLabelTy DtorEpilogLabel = std::nullopt;
 
   const FunctionDecl *CompilingFunction = nullptr;
 };

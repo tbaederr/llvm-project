@@ -199,20 +199,6 @@ static void diagnoseNonConstVariable(InterpState &S, CodePtr OpPC,
   S.Note(VD->getLocation(), diag::note_declared_at);
 }
 
-static bool CheckGlobal(InterpState &S, CodePtr OpPC, const Block *B) {
-  if (auto ID = B->getDeclID()) {
-    if (!B->isGlobal())
-      return true;
-
-    if (S.P.getCurrentDecl() == ID)
-      return true;
-
-    S.FFDiag(S.Current->getLocation(OpPC), diag::note_constexpr_modify_global);
-    return false;
-  }
-  return true;
-}
-
 namespace clang {
 namespace interp {
 
@@ -272,6 +258,38 @@ static bool CheckTemporary(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
   if (!Ptr.isBlockPointer())
     return true;
   return CheckTemporary(S, OpPC, Ptr.block(), AK);
+}
+
+static bool CheckGlobal(InterpState &S, CodePtr OpPC, const Block *B) {
+  if (auto ID = B->getDeclID()) {
+    if (!B->isGlobal())
+      return true;
+
+    if (S.P.getCurrentDecl() == ID)
+      return true;
+
+    S.FFDiag(S.Current->getLocation(OpPC), diag::note_constexpr_modify_global);
+    return false;
+  }
+  return true;
+}
+
+bool diagnoseUncaughtException(InterpState &S, CodePtr OpPC) {
+  assert(S.hasException());
+  const ThrowValue &Exception = S.getExceptionObject();
+  QualType UncaughtType = Exception.Ty;
+  std::string ValString;
+
+  if (OptPrimType ExceptionT = Exception.getPrimType()) {
+    TYPE_SWITCH(*ExceptionT, {
+      ValString = Exception.B->deref<T>().toDiagnosticString(S.getASTContext());
+    });
+  } else {
+    ValString = Pointer(Exception.B).toDiagnosticString(S.getASTContext());
+  }
+  S.FFDiag(Exception.Loc, diag::note_constexpr_uncaught_exception)
+      << UncaughtType << ValString;
+  return false;
 }
 
 PRESERVE_NONE static bool BCP(InterpState &S, CodePtr OpPC, int32_t Offset,
@@ -1489,16 +1507,51 @@ static bool RunDestructors(InterpState &S, CodePtr OpPC, const Block *B) {
     const Descriptor *ElemDesc = Desc->ElemDesc;
     assert(ElemDesc->isRecord());
 
+    // An escaping exception doesn't stop destruction of the remaining
+    // elements, but a second one terminates.
+    unsigned ExceptionsBefore = S.ThrownValues.size();
     Pointer RP(const_cast<Block *>(B));
     for (int I = static_cast<int>(N) - 1; I >= 0; --I) {
+      bool HadEscape =
+          S.hasInFlightException() && S.ThrownValues.size() > ExceptionsBefore;
       if (!runRecordDestructor(S, OpPC, RP.atIndex(I).narrow(), ElemDesc))
         return false;
+      if (HadEscape && S.ThrownValues.size() > ExceptionsBefore + 1)
+        return InvalidThrow(S, OpPC);
     }
     return true;
   }
 
   assert(Desc->isRecord());
   return runRecordDestructor(S, OpPC, Pointer(const_cast<Block *>(B)), Desc);
+}
+
+bool DestroyException(InterpState &S, CodePtr OpPC) {
+  const Pointer ExceptionPtr = S.Stk.pop<Pointer>();
+
+  if (auto *It = llvm::find_if(S.ThrownValues,
+                               [=](const ThrowValue &V) -> bool {
+                                 return V.B == ExceptionPtr.block();
+                               });
+      It != S.ThrownValues.end()) {
+    assert(It->Handlers > 0);
+    --It->Handlers;
+
+    if (!It->Rethrown) {
+      if (It->Handlers == 0) {
+        // Unlink first: the destructor may throw and grow ThrownValues.
+        Block *B = It->B;
+        S.ThrownValues.erase(It);
+        if (!RunDestructors(S, OpPC, B))
+          return false;
+        S.deallocate(B);
+      }
+    } else {
+      // The handler exits while its exception propagates. The handler
+      // catching it next keeps it alive.
+    }
+  }
+  return true;
 }
 
 static bool hasVirtualDestructor(QualType T) {
@@ -1509,7 +1562,7 @@ static bool hasVirtualDestructor(QualType T) {
 }
 
 bool Free(InterpState &S, CodePtr OpPC, bool DeleteIsArrayForm,
-          bool IsGlobalDelete) {
+          bool IsGlobalDelete, bool RunDtors) {
   if (!CheckDynamicMemoryAllocation(S, OpPC))
     return false;
 
@@ -1595,8 +1648,9 @@ bool Free(InterpState &S, CodePtr OpPC, bool DeleteIsArrayForm,
   assert(Source);
   assert(BlockToDelete);
 
-  // Invoke destructors before deallocating the memory.
-  if (!RunDestructors(S, OpPC, BlockToDelete))
+  // Invoke destructors before deallocating the memory. Not when freeing the
+  // storage of a new-expression whose initializer threw.
+  if (RunDtors && !RunDestructors(S, OpPC, BlockToDelete))
     return false;
 
   if (!Allocator.deallocate(Source, BlockToDelete)) {
@@ -2087,6 +2141,253 @@ static void compileFunction(InterpState &S, const Function *Func,
       .compileFunc(Definition, const_cast<Function *>(Func));
 }
 
+// We have a saved thrown value in InterpState.
+// Now try to catch that value in the current function.
+// If no corresponding catch handler is found, jump to the
+// AfterRet op at the end of the function.
+static bool catchException(InterpState &S, CodePtr OpPC, uint32_t TryIndex) {
+  assert(S.getContext().ExceptionsEnabled);
+  assert(S.hasException());
+  assert(!S.getExceptionObject().Caught);
+  assert(S.getExceptionObject().B->isInitialized());
+
+  ThrowValue &Exception = S.getExceptionObject();
+  // We've reached the bottom frame. We can't go any lower, so diagnose
+  // an uncaught exception.
+  const Function *CurrFunction = S.Current->getFunction();
+  if (!CurrFunction) {
+    assert(S.Current->isBottomFrame());
+    if (!S.checkingPotentialConstantExpression())
+      return diagnoseUncaughtException(S, OpPC);
+    return false;
+  }
+
+  std::optional<ExceptionTableEntry> CatchEntry =
+      CurrFunction->findCatchHandler(TryIndex, Exception.Ty, S.getASTContext());
+
+  if (!CatchEntry) {
+    // We didn't find an appropriate catch handler in the current function.
+    // Skip to the end of the function.
+    if (!S.Current->getFunction()->canThrow()) {
+      S.FFDiag(S.Current->getSource(OpPC),
+               diag::note_constexpr_exception_in_noexcept_func);
+      return false;
+    }
+    // Jump to the end of the function. The calling function will handle
+    // catching the exception.
+    S.PC = S.Current->getFunction()->getCodeEnd() - align(sizeof(Opcode));
+#ifndef NDEBUG
+    CodePtr PCCopy = S.PC;
+    Opcode Op = PCCopy.read<Opcode>();
+    assert(Op == OP_AfterRet);
+#endif
+    return true;
+  }
+
+  // There might be some values left on the stack that have been added in
+  // between entering the try{} block and the throw statement. We need to
+  // remove all of those so the stack is in a proper state after the catch
+  // handler finishes.
+  while (S.Stk.size() != S.Current->getFrameOffset())
+    S.Stk.discardSlow();
+
+  // Cleanup pads aren't handlers; the exception stays in flight.
+  if (CatchEntry->IsCleanup) {
+    S.PC = CurrFunction->getCodeBegin() + CatchEntry->Target;
+    return true;
+  }
+
+  // We *did* find a catch handler. We now need to cast the thrown value to
+  // the correct type, if necessary.
+
+  // NB: CaughtType may be null (for catch-all handlers).
+  QualType CaughtType = CatchEntry->CatchType;
+  QualType ThrownType = Exception.Ty;
+  assert(!ThrownType.isNull());
+
+  if (!CaughtType.isNull() && CaughtType->isReferenceType())
+    CaughtType = CaughtType->getPointeeType();
+
+  if (!CaughtType.isNull() && CaughtType->isPointerOrReferenceType())
+    CaughtType = CaughtType->getPointeeType();
+  if (ThrownType->isPointerOrReferenceType())
+    ThrownType = ThrownType->getPointeeType();
+
+  bool NeedsCast =
+      !CaughtType.isNull() &&
+      !ASTContext::hasSameUnqualifiedType(CaughtType, ThrownType) &&
+      CaughtType->isRecordType() && ThrownType->isRecordType();
+
+  // The base pointer itself is computed when the handler reads the exception;
+  // for thrown pointers it depends on the runtime pointee.
+  Exception.CastTo = NeedsCast ? CaughtType->getAsRecordDecl() : nullptr;
+
+  // Jump to the catch handler in this function.
+  S.PC = CurrFunction->getCodeBegin() + CatchEntry->Target;
+  Exception.Caught = true;
+  ++Exception.Handlers;
+  Exception.Rethrown = false;
+
+  return true;
+}
+
+bool Catch(InterpState &S, CodePtr OpPC, uint32_t TryIndex) {
+  return catchException(S, OpPC, TryIndex);
+}
+
+bool Throw(InterpState &S, CodePtr OpPC, uint32_t TryIndex) {
+  assert(S.getContext().ExceptionsEnabled);
+  assert(S.hasException());
+  S.getExceptionObject().Thrown = true;
+
+  return catchException(S, OpPC, TryIndex);
+}
+
+bool ReThrow(InterpState &S, CodePtr OpPC, uint32_t TryIndex) {
+  assert(S.getContext().ExceptionsEnabled);
+
+  if (!S.hasException() || !S.getExceptionObject().B->isInitialized()) {
+    S.FFDiag(S.Current->getSource(OpPC),
+             diag::note_constexpr_no_active_exception);
+    return false;
+  }
+
+  assert(S.hasException());
+  ThrowValue &Exception = S.getExceptionObject();
+  Exception.Caught = false;
+  Exception.CastTo = nullptr;
+  Exception.Rethrown = true;
+
+  return catchException(S, OpPC, TryIndex);
+}
+
+bool SaveException(InterpState &S, CodePtr OpPC, QualType Ty) {
+  assert(S.getContext().ExceptionsEnabled);
+  const Pointer &Ptr = S.Stk.pop<Pointer>();
+
+  // Must've been allocated via AllocException.
+  assert(Ptr.block()->getEvalID() == S.EvalID);
+  assert(Ptr.block()->isInitialized());
+
+  SourceLocation Loc = S.Current->getLocation(OpPC);
+  S.appendException(ThrowValue(Ty, Loc, const_cast<Block *>(Ptr.block())));
+  return true;
+}
+
+/// Allocate memory to store an exception object.
+bool AllocException(InterpState &S, const Descriptor *Desc) {
+  assert(S.getContext().ExceptionsEnabled);
+  assert(Desc);
+  char *Memory = (char *)S.allocate(sizeof(Block) + Desc->getAllocSize());
+  Block *B = new (Memory) Block(S.EvalID, Desc, Block::None);
+  B->invokeCtor();
+  S.Stk.push<Pointer>(B);
+  return true;
+}
+
+/// Emitted if an exception is invalid to be thrown, i.e.
+/// during automatic exception handling/unwinding.
+bool InvalidThrow(InterpState &S, CodePtr OpPC) {
+  assert(S.ThrownValues.size() >= 2);
+  S.FFDiag(S.getExceptionObject().Loc,
+           diag::note_constexpr_throw_with_active_exception, 1);
+  S.Note(S.ThrownValues[S.ThrownValues.size() - 2].Loc,
+         diag::note_previous_throw);
+  return false;
+}
+
+bool PushThrowTrap(InterpState &S) {
+  S.ThrowTraps.emplace_back(S.ThrownValues.size(), S.hasInFlightException());
+  return true;
+}
+
+/// Check if a new exception was thrown between this and the corresponding
+/// PushThrowTrap call.
+bool PopThrowTrap(InterpState &S, CodePtr OpPC) {
+  auto Trap = S.ThrowTraps.pop_back_val();
+
+  // An exception was thrown if an exception is in flight now that wasn't
+  // before, or a new one was thrown on top of the one already propagating.
+  bool Thrown =
+      S.hasInFlightException() &&
+      (!Trap.InFlightBefore || S.ThrownValues.size() > Trap.ExceptionsBefore);
+
+  if (Thrown && S.Current->isBottomFrame())
+    return diagnoseUncaughtException(S, OpPC);
+
+  S.Stk.push<Boolean>(Boolean::from(Thrown));
+  return true;
+}
+
+/// Mark the exception about to be rethrown, so exiting handlers
+/// (DestroyException) keep it alive. A missing exception is
+/// diagnosed later by ReThrow.
+bool MarkRethrown(InterpState &S) {
+  if (S.hasException())
+    S.getExceptionObject().Rethrown = true;
+  return true;
+}
+
+/// Push a pointer to the current exception object on the stack.
+bool GetPtrExceptionValue(InterpState &S) {
+  assert(S.getContext().ExceptionsEnabled);
+  assert(S.hasException());
+
+  const ThrowValue &Exception = S.getExceptionObject();
+  Pointer P = Pointer(Exception.B);
+  // Thrown pointers are cast in GetExceptionValue.
+  if (!Exception.CastTo || Exception.getPrimType()) {
+    S.Stk.push<Pointer>(P);
+    return true;
+  }
+
+  // The exception object is complete and canCatch() checked the base is
+  // unambiguous, so this can't fail.
+  std::optional<Pointer> Base = getBasePointer(P, Exception.CastTo);
+  assert(Base);
+  S.Stk.push<Pointer>(*Base);
+  return true;
+}
+
+/// Pointer to the base class \p Target of the object \p P points to.
+/// Virtual bases are looked up in the most-derived object, since their
+/// position depends on it:
+///   struct VD : virtual VB {};
+///   struct E : VD {};
+///   VD *p = &e;  // p's VB lives in E's layout, not VD's.
+std::optional<Pointer> getBasePointer(const Pointer &P,
+                                      const RecordDecl *Target) {
+  if (!P.isBlockPointer() || !P.getFieldDesc()->isRecord())
+    return std::nullopt;
+
+  const Record *R = P.getRecord();
+  for (const Record::Base &B : R->bases()) {
+    Pointer BP = P.atField(B.Offset);
+    if (B.Decl == Target)
+      return BP;
+    if (std::optional<Pointer> Found = getBasePointer(BP, Target))
+      return Found;
+  }
+
+  if (R->getNumVirtualBases() == 0)
+    return std::nullopt;
+
+  Pointer Derived = P.stripBaseCasts();
+  const Record *DerivedR = Derived.getRecord();
+  for (const Record::Base &B : R->virtual_bases()) {
+    const Record::Base *VB = DerivedR->findVirtualBase(B.Decl);
+    if (!VB)
+      return std::nullopt;
+
+    Pointer VP = Derived.atField(VB->Offset);
+    if (B.Decl == Target)
+      return VP;
+    if (std::optional<Pointer> Found = getBasePointer(VP, Target))
+      return Found;
+  }
+  return std::nullopt;
+}
+
 bool CallVar(InterpState &S, CodePtr OpPC, const Function *Func,
              uint32_t VarArgSize) {
   if (Func->hasThisPointer()) {
@@ -2125,6 +2426,7 @@ bool CallVar(InterpState &S, CodePtr OpPC, const Function *Func,
   InterpStateCCOverride CCOverride(S, Func->isImmediate());
   bool Success = Interpret(S);
   S.exitFrame();
+
   return Success;
 }
 
@@ -3816,7 +4118,7 @@ bool TrivialCopy(InterpState &S, CodePtr OpPC, bool Activate,
          Op == OP_RetSint64 || Op == OP_RetUint64 || Op == OP_RetIntAP ||
          Op == OP_RetIntAPS || Op == OP_RetBool || Op == OP_RetFixedPoint ||
          Op == OP_RetPtr || Op == OP_RetMemberPtr || Op == OP_RetFloat ||
-         Op == OP_RetReflect || Op == OP_EndSpeculation;
+         Op == OP_RetReflect || Op == OP_EndSpeculation || Op == OP_AfterRet;
 }
 
 #if USE_TAILCALLS
