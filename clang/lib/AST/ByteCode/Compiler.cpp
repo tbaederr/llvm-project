@@ -7122,7 +7122,7 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
         VarArgSize += align(primSize(classify(E->getArg(I)).value_or(PT_Ptr)));
 
       // Overriders of a non-throwing virtual function are non-throwing too.
-      if (!emitCallAndCatch(Func->canThrow(), E, [&] {
+      if (!emitCallAndCatch(MayThrow, E, [&] {
             return this->emitCallVirt(Func, VarArgSize, E);
           }))
         return false;
@@ -7134,7 +7134,7 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
       for (unsigned I = NumParams, N = E->getNumArgs(); I != N; ++I)
         VarArgSize += align(primSize(classify(E->getArg(I)).value_or(PT_Ptr)));
 
-      if (!emitCallAndCatch(Func->canThrow(), E, [&] {
+      if (!emitCallAndCatch(MayThrow, E, [&] {
             return this->emitCallVar(Func, VarArgSize, E);
           }))
         return false;
@@ -7146,6 +7146,8 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
     // Indirect call. Visit the callee, which will leave a FunctionPointer on
     // the stack. Cleanup of the returned value if necessary will be done after
     // the function call completed.
+
+    MayThrow = MayThrow && calleeMayThrow(E);
 
     // Sum the size of all args from the call expr.
     uint32_t ArgSize = 0;
@@ -7164,7 +7166,7 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
         return false;
     }
 
-    if (!emitCallAndCatch(calleeMayThrow(E), E,
+    if (!emitCallAndCatch(MayThrow, E,
                           [&] { return this->emitCallPtr(ArgSize, E, E); }))
       return false;
   }
