@@ -75,7 +75,7 @@ enum class EvaluationMode {
 
 namespace interp {
 class Frame;
-class SourceInfo;
+struct ASTSource;
 
 /// Interface for the VM to interact with the AST walker's context.
 class State {
@@ -142,7 +142,7 @@ public:
          unsigned ExtraNotes = 0);
 
   OptionalDiagnostic
-  FFDiag(SourceInfo SI,
+  FFDiag(ASTSource SI,
          diag::kind DiagId = diag::note_invalid_subexpr_in_const_expr,
          unsigned ExtraNotes = 0);
 
@@ -162,13 +162,13 @@ public:
           unsigned ExtraNotes = 0);
 
   OptionalDiagnostic
-  CCEDiag(SourceInfo SI,
+  CCEDiag(ASTSource SI,
           diag::kind DiagId = diag::note_invalid_subexpr_in_const_expr,
           unsigned ExtraNotes = 0);
 
   /// Add a note to a prior diagnostic.
   OptionalDiagnostic Note(SourceLocation Loc, diag::kind DiagId);
-  OptionalDiagnostic Note(SourceInfo Loc, diag::kind DiagId);
+  OptionalDiagnostic Note(ASTSource Loc, diag::kind DiagId);
 
   /// Directly reports a diagnostic message.
   DiagnosticBuilder report(SourceLocation Loc, diag::kind DiagId);

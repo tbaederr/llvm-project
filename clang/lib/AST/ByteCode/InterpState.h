@@ -88,7 +88,7 @@ public:
   }
 
   /// Delegates source mapping to the mapper.
-  SourceInfo getSource(CodePtr PC) const { return M->getSource(PC); }
+  ASTSource getSource(CodePtr PC) const { return M->getSource(PC); }
 
   Context &getContext() const { return Ctx; }
 

@@ -56,9 +56,9 @@ protected:
   virtual bool emitBool(bool V, const Expr *E) = 0;
 
   /// Emits jumps.
-  bool jumpTrue(uint32_t Label, SourceInfo SI);
-  bool jumpFalse(uint32_t Label, SourceInfo SI);
-  bool jump(uint32_t Label, SourceInfo SI);
+  bool jumpTrue(uint32_t Label, ASTSource SI);
+  bool jumpFalse(uint32_t Label, ASTSource SI);
+  bool jump(uint32_t Label, ASTSource SI);
   bool fallthrough(uint32_t Label);
   /// Speculative execution.
   bool speculate(const CallExpr *E, uint32_t EndLabel);
@@ -79,7 +79,7 @@ protected:
   ParamOffset LambdaThisCapture{0, false};
   /// Local descriptors.
   llvm::SmallVector<SmallVector<Local, 8>, 2> Descriptors;
-  std::optional<SourceInfo> LocOverride = std::nullopt;
+  std::optional<ASTSource> LocOverride = std::nullopt;
 
   bool hasLambdaCapture(const ValueDecl *D) const {
     return LambdaCaptures.contains(D);
@@ -108,7 +108,7 @@ private:
 
   /// Emits an opcode.
   template <typename... Tys>
-  bool emitOp(Opcode Op, const Tys &...Args, SourceInfo L);
+  bool emitOp(Opcode Op, const Tys &...Args, ASTSource L);
 
 protected:
 #define GET_LINK_PROTO

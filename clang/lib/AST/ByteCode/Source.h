@@ -73,51 +73,67 @@ private:
   const std::byte *Ptr = nullptr;
 };
 
-/// Describes the statement/declaration an opcode was generated from.
-class SourceInfo final {
-public:
-  SourceInfo() : Source(nullptr) {}
-  SourceInfo(const Stmt *E) : Source(E) {}
-  SourceInfo(const Decl *D) : Source(D) {}
+struct ASTSource {
+  llvm::PointerUnion<const Decl *, const Stmt *> V;
 
-  SourceLocation getLoc() const;
-  SourceRange getRange() const;
+  ASTSource() : V(nullptr) {}
+  ASTSource(std::nullptr_t) : V(nullptr) {}
+  ASTSource(const Decl *D) : V(D) {}
+  ASTSource(const Stmt *S) : V(S) {}
 
-  const Stmt *asStmt() const {
-    return dyn_cast_if_present<const Stmt *>(Source);
-  }
-  const Decl *asDecl() const {
-    return dyn_cast_if_present<const Decl *>(Source);
-  }
+  bool isStmt() const { return isa_and_nonnull<const Stmt *>(V); }
+  bool isExpr() const { return isa_and_nonnull<Expr>(asStmt()); }
+  bool isDecl() const { return isa_and_nonnull<const Decl *>(V); }
+  bool isValueDecl() const { return isa_and_nonnull<ValueDecl>(asDecl()); }
+  bool isVarDecl() const { return isa_and_nonnull<VarDecl>(asDecl()); }
+
+  const Stmt *asStmt() const { return dyn_cast_if_present<const Stmt *>(V); }
   const Expr *asExpr() const { return dyn_cast_if_present<Expr>(asStmt()); }
+  const Decl *asDecl() const { return dyn_cast_if_present<const Decl *>(V); }
+  const ValueDecl *asValueDecl() const {
+    return dyn_cast_if_present<ValueDecl>(asDecl());
+  }
+  const VarDecl *asVarDecl() const {
+    return dyn_cast_if_present<VarDecl>(asDecl());
+  }
 
-  explicit operator bool() const { return !Source.isNull(); }
+  const void *getOpaqueValue() const { return V.getOpaqueValue(); }
 
-  bool operator!=(SourceInfo O) { return Source != O.Source; }
+  bool operator==(ASTSource O) const { return O.V == V; }
+  bool operator!=(ASTSource O) const { return O.V != V; }
+  explicit operator bool() const { return !V.isNull(); }
 
-private:
-  llvm::PointerUnion<const Decl *, const Stmt *> Source;
+  QualType getType() const;
+  SourceLocation getLocation() const;
+  SourceRange getRange() const;
 };
-static_assert(sizeof(SourceInfo) == sizeof(void *));
+static_assert(sizeof(ASTSource) == sizeof(void *));
+
+inline ASTSource getSwappedBytes(ASTSource F) { return F; }
+
+inline llvm::raw_ostream &operator<<(llvm::raw_ostream &OS, ASTSource D) {
+  OS << D.getOpaqueValue();
+  return OS;
+}
 
 // A map from byte code offset to source information.
 // This is used to get the location in the input source file for diagnostics.
 class SourceMap final {
 private:
   llvm::SmallVector<uint32_t> Offsets;
-  llvm::SmallVector<SourceInfo> Infos;
+  llvm::SmallVector<ASTSource> Infos;
 
 public:
   SourceMap() = default;
-  void push(uint32_t Offset, SourceInfo Info) {
+  void push(uint32_t Offset, ASTSource Info) {
     Offsets.push_back(Offset);
     Infos.push_back(Info);
   }
 
   bool empty() const { return Offsets.empty(); }
-  SourceInfo back() const { return Infos.back(); }
+  ASTSource back() const { return Infos.back(); }
 
-  SourceInfo findSourceForOffset(uint32_t Offset) const {
+  ASTSource findSourceForOffset(uint32_t Offset) const {
     assert(!Offsets.empty());
     assert(Offsets.size() == Infos.size());
 #ifndef NDEBUG
@@ -139,7 +155,7 @@ class SourceMapper {
 public:
   virtual ~SourceMapper() {}
   /// Returns source information for a given PC in a function.
-  virtual SourceInfo getSource(CodePtr PC) const = 0;
+  virtual ASTSource getSource(CodePtr PC) const = 0;
 };
 
 } // namespace interp

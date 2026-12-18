@@ -265,7 +265,7 @@ static void collectBlocks(PtrView Ptr,
 
 bool EvaluationResult::checkDynamicAllocations(InterpState &S,
                                                const Pointer &Ptr,
-                                               SourceInfo Info) const {
+                                               ASTSource Info) const {
   if (!Ptr.isBlockPointer())
     return true;
 
@@ -303,7 +303,7 @@ static bool isGlobalLValue(const Pointer &Ptr) {
 
 /// Check if the given function pointer can be returned from an evaluation.
 static bool checkFunctionPtr(InterpState &S, const Pointer &Ptr,
-                             QualType PtrType, SourceInfo Info,
+                             QualType PtrType, ASTSource Info,
                              ConstantExprKind ConstexprKind) {
   assert(Ptr.isFunctionPointer());
   const FunctionPointer &FuncPtr = Ptr.asFunctionPointer();
@@ -340,11 +340,11 @@ static bool checkFunctionPtr(InterpState &S, const Pointer &Ptr,
 }
 
 static bool lvalFields(InterpState &S, const ASTContext &Ctx, PtrView Ptr,
-                       QualType PtrType, SourceInfo Info,
+                       QualType PtrType, ASTSource Info,
                        ConstantExprKind ConstexprKind,
                        llvm::SmallPtrSet<const Block *, 4> &CheckedBlocks);
 static bool lval(InterpState &S, const ASTContext &Ctx, const Pointer &Ptr,
-                 QualType PtrType, SourceInfo Info,
+                 QualType PtrType, ASTSource Info,
                  ConstantExprKind ConstexprKind,
                  llvm::SmallPtrSet<const Block *, 4> &CheckedBlocks) {
   if (Ptr.isFunctionPointer())
@@ -453,7 +453,7 @@ static bool lval(InterpState &S, const ASTContext &Ctx, const Pointer &Ptr,
 }
 
 static bool lvalFields(InterpState &S, const ASTContext &Ctx, PtrView Ptr,
-                       QualType PtrType, SourceInfo Info,
+                       QualType PtrType, ASTSource Info,
                        ConstantExprKind ConstexprKind,
                        llvm::SmallPtrSet<const Block *, 4> &CheckedBlocks) {
   assert(Ptr.isLive());
@@ -541,7 +541,7 @@ static bool lvalFields(InterpState &S, const ASTContext &Ctx, PtrView Ptr,
 
 /// Toplevel accessor to check all lvalue fields.
 bool EvaluationResult::checkLValueFields(InterpState &S, const Pointer &Ptr,
-                                         SourceInfo Info,
+                                         ASTSource Info,
                                          ConstantExprKind ConstexprKind) const {
   if (!Ptr.isBlockPointer())
     return true;
@@ -554,7 +554,7 @@ bool EvaluationResult::checkLValueFields(InterpState &S, const Pointer &Ptr,
 }
 
 bool EvaluationResult::checkLValue(InterpState &S, const Pointer &Ptr,
-                                   SourceInfo Info,
+                                   ASTSource Info,
                                    ConstantExprKind ConstexprKind) const {
   QualType SourceType = getStorageType();
   if (Ptr.isFunctionPointer())
@@ -628,7 +628,7 @@ bool EvaluationResult::checkLValue(InterpState &S, const Pointer &Ptr,
 
 bool EvaluationResult::checkMemberPointer(InterpState &S,
                                           const MemberPointer &MemberPtr,
-                                          SourceInfo Info,
+                                          ASTSource Info,
                                           ConstantExprKind ConstexprKind) {
   const CXXMethodDecl *MD = MemberPtr.getMemberFunction();
   if (!MD)
@@ -649,7 +649,7 @@ bool EvaluationResult::checkMemberPointer(InterpState &S,
 }
 
 bool EvaluationResult::checkFunctionPointer(
-    InterpState &S, const Pointer &Ptr, SourceInfo Info,
+    InterpState &S, const Pointer &Ptr, ASTSource Info,
     ConstantExprKind ConstexprKind) const {
   return checkFunctionPtr(S, Ptr, getStorageType(), Info, ConstexprKind);
 }

@@ -291,7 +291,7 @@ static BlockDtorFn getDtorArrayPrim(PrimType Type) {
 }
 
 /// Primitives.
-Descriptor::Descriptor(DeclOrExpr D, const Type *SourceTy, PrimType Type,
+Descriptor::Descriptor(ASTSource D, const Type *SourceTy, PrimType Type,
                        bool IsConst, bool IsTemporary, bool IsMutable,
                        bool IsVolatile)
     : Source(D), SourceType(SourceTy), ElemSize(primSize(Type)), Size(ElemSize),
@@ -302,7 +302,7 @@ Descriptor::Descriptor(DeclOrExpr D, const Type *SourceTy, PrimType Type,
 }
 
 /// Primitive arrays.
-Descriptor::Descriptor(DeclOrExpr D, const Type *SourceTy, PrimType Type,
+Descriptor::Descriptor(ASTSource D, const Type *SourceTy, PrimType Type,
                        size_t NumElems, bool IsConst, bool IsTemporary,
                        bool IsMutable, bool IsVolatile)
     : Source(D), SourceType(SourceTy), ElemSize(primSize(Type)),
@@ -315,7 +315,7 @@ Descriptor::Descriptor(DeclOrExpr D, const Type *SourceTy, PrimType Type,
 }
 
 /// Primitive unknown-size arrays.
-Descriptor::Descriptor(DeclOrExpr D, PrimType Type, bool IsConst,
+Descriptor::Descriptor(ASTSource D, PrimType Type, bool IsConst,
                        bool IsTemporary, UnknownSize)
     : Source(D), ElemSize(primSize(Type)), Size(UnknownSizeMark),
       AllocSize(sizeof(InitMapPtr) + alignof(void *)), PrimT(Type),
@@ -325,7 +325,7 @@ Descriptor::Descriptor(DeclOrExpr D, PrimType Type, bool IsConst,
 }
 
 /// Arrays of composite elements.
-Descriptor::Descriptor(DeclOrExpr D, const Type *SourceTy,
+Descriptor::Descriptor(ASTSource D, const Type *SourceTy,
                        const Descriptor *Elem, unsigned NumElems, bool IsConst,
                        bool IsTemporary, bool IsMutable)
     : Source(D), SourceType(SourceTy),
@@ -339,7 +339,7 @@ Descriptor::Descriptor(DeclOrExpr D, const Type *SourceTy,
 }
 
 /// Unknown-size arrays of composite elements.
-Descriptor::Descriptor(DeclOrExpr D, const Descriptor *Elem, bool IsTemporary,
+Descriptor::Descriptor(ASTSource D, const Descriptor *Elem, bool IsTemporary,
                        UnknownSize)
     : Source(D), ElemSize(Elem->getAllocSize() + sizeof(InlineDescriptor)),
       Size(UnknownSizeMark), AllocSize(alignof(void *)), ElemDesc(Elem),
@@ -349,7 +349,7 @@ Descriptor::Descriptor(DeclOrExpr D, const Descriptor *Elem, bool IsTemporary,
 }
 
 /// Composite records.
-Descriptor::Descriptor(DeclOrExpr D, const Record *R, bool IsConst,
+Descriptor::Descriptor(ASTSource D, const Record *R, bool IsConst,
                        bool IsTemporary, bool IsMutable, bool IsVolatile)
     : Source(D), ElemSize(std::max<size_t>(alignof(void *), R->getFullSize())),
       Size(ElemSize), AllocSize(Size), ElemRecord(R), IsConst(IsConst),
@@ -359,7 +359,7 @@ Descriptor::Descriptor(DeclOrExpr D, const Record *R, bool IsConst,
 }
 
 /// Dummy.
-Descriptor::Descriptor(DeclOrExpr D)
+Descriptor::Descriptor(ASTSource D)
     : Source(D), ElemSize(1), Size(1), AllocSize(0), ElemDesc(nullptr),
       IsConst(true), IsMutable(false), IsTemporary(false) {
   assert(Source && "Missing source");
@@ -459,14 +459,6 @@ QualType Descriptor::getDataType(const ASTContext &Ctx) const {
     return MakeArrayType(asExpr()->getType()->getPointeeType());
 
   return getType();
-}
-
-SourceInfo Descriptor::getLoc() const {
-  if (const auto *D = Source.asDecl())
-    return SourceInfo(D);
-  if (const auto *E = Source.asExpr())
-    return SourceInfo(E);
-  llvm_unreachable("Invalid descriptor type");
 }
 
 bool Descriptor::hasTrivialDtor() const {

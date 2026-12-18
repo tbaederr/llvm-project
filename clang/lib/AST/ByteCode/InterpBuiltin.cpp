@@ -1708,8 +1708,7 @@ static bool interp__builtin_operator_new(InterpState &S, CodePtr OpPC,
           ConstantArrayType::getMaxSizeBits(S.getASTContext()) ||
       NumElems.ugt(Descriptor::MaxArrayElemBytes / ElemSize.getQuantity())) {
     // FIXME: NoThrow check?
-    const SourceInfo &Loc = S.Current->getSource(OpPC);
-    S.FFDiag(Loc, diag::note_constexpr_new_too_large)
+    S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_new_too_large)
         << NumElems.getZExtValue();
     return false;
   }
@@ -1809,8 +1808,7 @@ static bool interp__builtin_operator_delete(InterpState &S, CodePtr OpPC,
 
   if (!Allocator.deallocate(Source, BlockToDelete)) {
     // Nothing has been deallocated, this must be a double-delete.
-    const SourceInfo &Loc = S.Current->getSource(OpPC);
-    S.FFDiag(Loc, diag::note_constexpr_double_delete);
+    S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_double_delete);
     return false;
   }
   assert(AllocForm);

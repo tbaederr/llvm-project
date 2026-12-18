@@ -196,7 +196,7 @@ bool emit(llvm::SmallVectorImpl<std::byte> &Code, const FixedPoint &Val) {
 }
 
 template <typename... Tys>
-bool ByteCodeEmitter::emitOp(Opcode Op, const Tys &...Args, SourceInfo SI) {
+bool ByteCodeEmitter::emitOp(Opcode Op, const Tys &...Args, ASTSource SI) {
   // The opcode is followed by arguments. The source info is
   // attached to the address after the opcode.
   emit(Code, Op);
@@ -208,15 +208,15 @@ bool ByteCodeEmitter::emitOp(Opcode Op, const Tys &...Args, SourceInfo SI) {
   return (emit(Code, Args) && ...);
 }
 
-bool ByteCodeEmitter::jumpTrue(uint32_t Label, SourceInfo SI) {
+bool ByteCodeEmitter::jumpTrue(uint32_t Label, ASTSource SI) {
   return emitJt(getOffset(Label), SI);
 }
 
-bool ByteCodeEmitter::jumpFalse(uint32_t Label, SourceInfo SI) {
+bool ByteCodeEmitter::jumpFalse(uint32_t Label, ASTSource SI) {
   return emitJf(getOffset(Label), SI);
 }
 
-bool ByteCodeEmitter::jump(uint32_t Label, SourceInfo SI) {
+bool ByteCodeEmitter::jump(uint32_t Label, ASTSource SI) {
   return emitJmp(getOffset(Label), SI);
 }
 
