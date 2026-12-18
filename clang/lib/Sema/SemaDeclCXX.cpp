@@ -6075,16 +6075,15 @@ void Sema::MarkVirtualBaseDestructorsReferenced(
 void Sema::ActOnDefaultCtorInitializers(Decl *CDtorDecl) {
   if (!CDtorDecl)
     return;
+  assert((isa<CXXConstructorDecl>(CDtorDecl)));
 
-  if (CXXConstructorDecl *Constructor
-      = dyn_cast<CXXConstructorDecl>(CDtorDecl)) {
-    if (CXXRecordDecl *ClassDecl = Constructor->getParent();
-        !ClassDecl || ClassDecl->isInvalidDecl()) {
-      return;
-    }
-    SetCtorInitializers(Constructor, /*AnyErrors=*/false);
-    DiagnoseUninitializedFields(*this, Constructor);
+  auto *Constructor = cast<CXXConstructorDecl>(CDtorDecl);
+  if (CXXRecordDecl *ClassDecl = Constructor->getParent();
+      !ClassDecl || ClassDecl->isInvalidDecl()) {
+    return;
   }
+  SetCtorInitializers(Constructor, /*AnyErrors=*/false);
+  DiagnoseUninitializedFields(*this, Constructor);
 }
 
 bool Sema::isAbstractType(SourceLocation Loc, QualType T) {
