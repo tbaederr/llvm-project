@@ -59,7 +59,7 @@ Function::Function(FunctionDeclTy Source, unsigned ArgSize,
   }
 }
 
-SourceInfo Function::getSource(CodePtr PC) const {
+ASTSource Function::getSource(CodePtr PC) const {
   assert(PC >= getCodeBegin() && "PC does not belong to this function");
   assert(PC <= getCodeEnd() && "PC Does not belong to this function");
   assert(hasBody() && "Function has no body");

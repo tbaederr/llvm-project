@@ -248,7 +248,7 @@ static bool funcHasUsableBody(const Function *F) {
   return !F->getDecl()->isImplicit();
 }
 
-SourceInfo InterpFrame::getSource(CodePtr PC) const {
+ASTSource InterpFrame::getSource(CodePtr PC) const {
   if (!Func)
     return S.getSource(PC);
 
@@ -264,8 +264,8 @@ SourceInfo InterpFrame::getSource(CodePtr PC) const {
 
   // Similarly, if the resulting source location is invalid anyway,
   // point to the caller instead.
-  SourceInfo Result = Func->getSource(PC);
-  if (Result.getLoc().isInvalid() && Caller)
+  ASTSource Result = Func->getSource(PC);
+  if (Result.getLocation().isInvalid() && Caller)
     return Caller->getSource(getRetOpPC());
 
   return Result;

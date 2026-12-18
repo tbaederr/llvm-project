@@ -452,7 +452,7 @@ struct PointerPathEntry {
 };
 
 struct OpaquePointer {
-  DeclOrExpr Base;
+  ASTSource Base;
   // FieldType and IsOnePastEnd/IsConstexprUnknown bits.
   llvm::PointerIntPair<const Type *, 2, unsigned> FieldType = {};
   const PointerPathEntry *Path = nullptr;
@@ -579,7 +579,7 @@ public:
   Pointer(StringPointer Str, uint64_t Offset = 0)
       : Offset(Offset), StorageKind(Storage::String), Str(Str) {}
 
-  Pointer(DeclOrExpr DOE, bool ConstexprUnknown = false)
+  Pointer(ASTSource DOE, bool ConstexprUnknown = false)
       : Offset(0), StorageKind(Storage::Opaque) {
     Opaque.Base = DOE;
     Opaque.FieldType = {DOE.getType().getTypePtr(), ConstexprUnknown ? 2u : 0u};
@@ -707,15 +707,15 @@ public:
   SourceLocation getDeclLoc() const { return getDeclDesc()->getLocation(); }
 
   /// Returns the expression or declaration the pointer has been created for.
-  DeclOrExpr getSource() const {
+  ASTSource getSource() const {
     if (isBlockPointer())
       return getDeclDesc()->getSource();
     if (isFunctionPointer()) {
       const Function *F = Fn.Func;
-      return F ? F->getDecl() : DeclOrExpr();
+      return F ? F->getDecl() : ASTSource();
     }
     llvm_unreachable("Unsupported pointer type in getSource()");
-    return DeclOrExpr();
+    return ASTSource();
   }
 
   /// Returns a pointer to the object of which this pointer is a field.

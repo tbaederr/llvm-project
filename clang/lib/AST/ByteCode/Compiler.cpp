@@ -145,7 +145,7 @@ public:
     if constexpr (std::is_same_v<Emitter, EvalEmitter>) {
       if (!Idx || ExplicitlyDestroyed)
         return;
-      this->Ctx->emitDestroy(*Idx, SourceInfo{});
+      this->Ctx->emitDestroy(*Idx, ASTSource{});
       removeStoredOpaqueValues();
     }
   }
@@ -439,7 +439,7 @@ private:
 /// we later point to the call range instead.
 template <class Emitter> class LocOverrideScope final {
 public:
-  LocOverrideScope(Compiler<Emitter> *Ctx, SourceInfo NewValue,
+  LocOverrideScope(Compiler<Emitter> *Ctx, ASTSource NewValue,
                    bool Enabled = true)
       : Ctx(Ctx), OldFlag(Ctx->LocOverride), Enabled(Enabled) {
 
@@ -454,7 +454,7 @@ public:
 
 private:
   Compiler<Emitter> *Ctx;
-  std::optional<SourceInfo> OldFlag;
+  std::optional<ASTSource> OldFlag;
   bool Enabled;
 };
 
@@ -2711,7 +2711,7 @@ bool Compiler<Emitter>::visitCallArgs(ArrayRef<const Expr *> Args,
         return false;
     } else {
 
-      DeclOrExpr Source = Arg;
+      ASTSource Source = Arg;
       if (FuncDecl) {
         // Try to use the parameter declaration instead of the argument
         // expression as a source.
@@ -4257,7 +4257,7 @@ bool Compiler<Emitter>::VisitCXXInheritedCtorInitExpr(
   assert(!F->hasRVO());
   assert(F->hasThisPointer());
 
-  if (!this->emitDupPtr(SourceInfo{}))
+  if (!this->emitDupPtr(ASTSource{}))
     return false;
 
   // Forward all arguments of the current function (which should be a
@@ -5428,7 +5428,7 @@ bool Compiler<Emitter>::visitAssignment(const Expr *LHS, const Expr *RHS,
 
 template <class Emitter>
 template <typename T>
-bool Compiler<Emitter>::emitConst(T Value, PrimType Ty, SourceInfo Info) {
+bool Compiler<Emitter>::emitConst(T Value, PrimType Ty, ASTSource Info) {
   switch (Ty) {
   case PT_Sint8:
     return this->emitConstSint8(Value, Info);
@@ -5469,7 +5469,7 @@ bool Compiler<Emitter>::emitConst(T Value, const Expr *E) {
 
 template <class Emitter>
 bool Compiler<Emitter>::emitConst(const APSInt &Value, PrimType Ty,
-                                  SourceInfo Info) {
+                                  ASTSource Info) {
   if (Ty == PT_IntAPS)
     return this->emitConstIntAPS(Value, Info);
   if (Ty == PT_IntAP)
@@ -5482,7 +5482,7 @@ bool Compiler<Emitter>::emitConst(const APSInt &Value, PrimType Ty,
 
 template <class Emitter>
 bool Compiler<Emitter>::emitConst(const APInt &Value, PrimType Ty,
-                                  SourceInfo Info) {
+                                  ASTSource Info) {
   if (Ty == PT_IntAPS)
     return this->emitConstIntAPS(Value, Info);
   if (Ty == PT_IntAP)
@@ -5499,7 +5499,7 @@ bool Compiler<Emitter>::emitConst(const APSInt &Value, const Expr *E) {
 }
 
 template <class Emitter>
-unsigned Compiler<Emitter>::allocateLocalPrimitive(DeclOrExpr Src, PrimType Ty,
+unsigned Compiler<Emitter>::allocateLocalPrimitive(ASTSource Src, PrimType Ty,
                                                    bool IsConst,
                                                    bool IsVolatile,
                                                    ScopeKind SC) {
@@ -5516,7 +5516,7 @@ unsigned Compiler<Emitter>::allocateLocalPrimitive(DeclOrExpr Src, PrimType Ty,
 }
 
 template <class Emitter>
-UnsignedOrNone Compiler<Emitter>::allocateLocal(DeclOrExpr Src, QualType Ty,
+UnsignedOrNone Compiler<Emitter>::allocateLocal(ASTSource Src, QualType Ty,
                                                 ScopeKind SC) {
   std::optional<Scope::Local> Local = allocateLocalUnscoped(Src, Ty);
   if (!Local)
@@ -5527,7 +5527,7 @@ UnsignedOrNone Compiler<Emitter>::allocateLocal(DeclOrExpr Src, QualType Ty,
 
 template <class Emitter>
 std::optional<Scope::Local>
-Compiler<Emitter>::allocateLocalUnscoped(DeclOrExpr Src, QualType Ty) {
+Compiler<Emitter>::allocateLocalUnscoped(ASTSource Src, QualType Ty) {
   const ValueDecl *Key = nullptr;
   const Expr *Init = nullptr;
   bool IsTemporary = false;
@@ -6003,7 +6003,7 @@ bool Compiler<Emitter>::visitWithSubstitutions(const FunctionDecl *Callee,
 
 template <class Emitter>
 bool Compiler<Emitter>::visitAPValue(const APValue &Val, PrimType ValType,
-                                     SourceInfo Info) {
+                                     ASTSource Info) {
   assert(!Val.isIndeterminate() && "Needs to be checked before");
   assert(!DiscardResult);
   if (Val.isInt())
@@ -6141,7 +6141,7 @@ bool Compiler<Emitter>::visitAPValue(const APValue &Val, PrimType ValType,
 
 template <class Emitter>
 bool Compiler<Emitter>::visitAPValueInitializer(const APValue &Val,
-                                                SourceInfo Info, QualType T,
+                                                ASTSource Info, QualType T,
                                                 bool IsCompleteClass) {
   if (Val.isStruct()) {
     const Record *R = this->getRecord(T);
@@ -7757,7 +7757,7 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
 
   // Default union copy and move ctors are special.
   if (IsUnion && Ctor->isCopyOrMoveConstructor() && Ctor->isDefaulted()) {
-    LocOverrideScope<Emitter> LOS(this, SourceInfo{});
+    LocOverrideScope<Emitter> LOS(this, ASTSource{});
 
     // No special case for NumFields == 0 here, so the Memcpy op
     // below also does its checks in those cases.
@@ -7823,7 +7823,7 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
     if (const FieldDecl *Member = Init->getMember()) {
       const Record::Field *F = R->getField(Member);
 
-      LocOverrideScope<Emitter> LOS(this, SourceInfo{},
+      LocOverrideScope<Emitter> LOS(this, ASTSource{},
                                     initNeedsOverridenLoc(Init));
       if (!emitFieldInitializer(F, F->Offset, InitExpr, IsUnion))
         return false;
@@ -7846,7 +7846,7 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
       if (!this->visitInitializerPop(InitExpr))
         return false;
     } else if (const IndirectFieldDecl *IFD = Init->getIndirectMember()) {
-      LocOverrideScope<Emitter> LOS(this, SourceInfo{},
+      LocOverrideScope<Emitter> LOS(this, ASTSource{},
                                     initNeedsOverridenLoc(Init));
       unsigned ChainSize = IFD->getChainingSize();
       assert(ChainSize >= 2);
@@ -7915,10 +7915,10 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
     // Only emit the CtorCheck op for non-empty CompoundStmt bodies.
     // For non-CompoundStmts, always assume they are non-empty and emit it.
     if (const auto *CS = dyn_cast<CompoundStmt>(Body)) {
-      if (!CS->body_empty() && !this->emitCtorCheck(SourceInfo{}))
+      if (!CS->body_empty() && !this->emitCtorCheck(ASTSource{}))
         return false;
     } else {
-      if (!this->emitCtorCheck(SourceInfo{}))
+      if (!this->emitCtorCheck(ASTSource{}))
         return false;
     }
 
@@ -7926,7 +7926,7 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
       return false;
   }
 
-  return this->emitRetVoid(SourceInfo{});
+  return this->emitRetVoid(ASTSource{});
 }
 
 template <class Emitter>
@@ -7958,15 +7958,15 @@ bool Compiler<Emitter>::compileDestructor(const CXXDestructorDecl *Dtor) {
   assert(R);
   if (!R->isUnion()) {
 
-    LocOverrideScope<Emitter> LOS(this, SourceInfo{});
+    LocOverrideScope<Emitter> LOS(this, ASTSource{});
     // First, destroy all fields.
     for (const Record::Field &Field : llvm::reverse(R->fields())) {
       const Descriptor *D = Field.Desc;
       if (D->hasTrivialDtor())
         continue;
-      if (!this->emitGetPtrField(Field.Offset, SourceInfo{}))
+      if (!this->emitGetPtrField(Field.Offset, ASTSource{}))
         return false;
-      if (!this->emitDestructionPop(D, SourceInfo{}))
+      if (!this->emitDestructionPop(D, ASTSource{}))
         return false;
     }
   }
@@ -7974,7 +7974,7 @@ bool Compiler<Emitter>::compileDestructor(const CXXDestructorDecl *Dtor) {
   for (const Record::Base &Base : llvm::reverse(R->bases())) {
     if (Base.R->hasTrivialDtor())
       continue;
-    if (!this->emitGetPtrBase(Base.Offset, SourceInfo{}))
+    if (!this->emitGetPtrBase(Base.Offset, ASTSource{}))
       return false;
     if (!this->emitRecordDestructionPop(Base.R, {}))
       return false;
@@ -7992,7 +7992,7 @@ bool Compiler<Emitter>::compileDestructor(const CXXDestructorDecl *Dtor) {
       if (Base.R->hasTrivialDtor())
         continue;
       if (!this->emitGetPtrVirtBase(cast<CXXRecordDecl>(Base.R->getDecl()),
-                                    SourceInfo{}))
+                                    ASTSource{}))
         return false;
       if (!this->emitRecordDestructionPop(Base.R, {}))
         return false;
@@ -8054,8 +8054,8 @@ bool Compiler<Emitter>::visitFunc(const FunctionDecl *F) {
 
   // Emit a guard return to protect against a code path missing one.
   if (F->getReturnType()->isVoidType())
-    return this->emitRetVoid(SourceInfo{});
-  return this->emitNoRet(SourceInfo{});
+    return this->emitRetVoid(ASTSource{});
+  return this->emitNoRet(ASTSource{});
 }
 
 static uint32_t getBitWidth(const Expr *E) {
@@ -9038,7 +9038,7 @@ bool Compiler<Emitter>::emitComplexComparison(const Expr *LHS, const Expr *RHS,
 /// Emit destruction of record types (or arrays of record types).
 template <class Emitter>
 bool Compiler<Emitter>::emitRecordDestructionPop(const Record *R,
-                                                 SourceInfo Loc) {
+                                                 ASTSource Loc) {
   assert(R);
   assert(!R->hasTrivialDtor());
   const CXXDestructorDecl *Dtor = R->getDestructor();
@@ -9055,7 +9055,7 @@ bool Compiler<Emitter>::emitRecordDestructionPop(const Record *R,
 /// Emit destruction of record types (or arrays of record types).
 template <class Emitter>
 bool Compiler<Emitter>::emitDestructionPop(const Descriptor *Desc,
-                                           SourceInfo Loc) {
+                                           ASTSource Loc) {
   assert(Desc);
   assert(!Desc->hasTrivialDtor());
 
@@ -9092,13 +9092,13 @@ bool Compiler<Emitter>::emitDestructionPop(const Descriptor *Desc,
 /// Create a dummy pointer for the given decl (or expr) and
 /// push a pointer to it on the stack.
 template <class Emitter>
-bool Compiler<Emitter>::emitDummyPtr(DeclOrExpr D, const Expr *E, bool CU) {
+bool Compiler<Emitter>::emitDummyPtr(ASTSource D, const Expr *E, bool CU) {
   assert(!DiscardResult && "Should've been checked before");
   return this->emitGetOpaquePtr(D, CU, E);
 }
 
 template <class Emitter>
-bool Compiler<Emitter>::emitFloat(const APFloat &F, SourceInfo Info) {
+bool Compiler<Emitter>::emitFloat(const APFloat &F, ASTSource Info) {
   if (Floating::singleWord(F.getSemantics()))
     return this->emitConstFloat(Floating(F), Info);
 

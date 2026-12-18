@@ -9,7 +9,7 @@
 #ifndef LLVM_CLANG_AST_INTERP_EVALUATION_RESULT_H
 #define LLVM_CLANG_AST_INTERP_EVALUATION_RESULT_H
 
-#include "DeclOrExpr.h"
+#include "Source.h"
 #include "clang/AST/APValue.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/Expr.h"
@@ -20,7 +20,6 @@ class EvalEmitter;
 class Context;
 class MemberPointer;
 class Pointer;
-class SourceInfo;
 class InterpState;
 
 /// Defines the result of an evaluation.
@@ -42,9 +41,9 @@ private:
   const Context &Ctx;
   APValue Value;
   ResultKind Kind = Empty;
-  DeclOrExpr Source = nullptr;
+  ASTSource Source = nullptr;
 
-  void setSource(DeclOrExpr D) { Source = D; }
+  void setSource(ASTSource D) { Source = D; }
 
   void takeValue(APValue &&V) {
     assert(empty());
@@ -77,22 +76,22 @@ public:
   /// Check that none of the blocks the given pointer (transitively) points
   /// to are dynamically allocated.
   bool checkDynamicAllocations(InterpState &S, const Pointer &Ptr,
-                               SourceInfo Info) const;
+                               ASTSource Info) const;
 
   /// Check the given pointer as an lvalue, i.e. make sure it's a global
   /// lvalue and diagnose if it's not.
-  bool checkLValue(InterpState &S, const Pointer &Ptr, SourceInfo Info,
+  bool checkLValue(InterpState &S, const Pointer &Ptr, ASTSource Info,
                    ConstantExprKind ConstexprKind) const;
   /// Check all fields of the given pointer.
-  bool checkLValueFields(InterpState &S, const Pointer &Ptr, SourceInfo Info,
+  bool checkLValueFields(InterpState &S, const Pointer &Ptr, ASTSource Info,
                          ConstantExprKind ConstexprKind) const;
 
   /// Check if the given member pointer can be returned from an evaluation.
   static bool checkMemberPointer(InterpState &S, const MemberPointer &MemberPtr,
-                                 SourceInfo Info,
+                                 ASTSource Info,
                                  ConstantExprKind ConstexprKind);
   /// Check if the given function pointer can be returned from an evaluation.
-  bool checkFunctionPointer(InterpState &S, const Pointer &Ptr, SourceInfo Info,
+  bool checkFunctionPointer(InterpState &S, const Pointer &Ptr, ASTSource Info,
                             ConstantExprKind ConstexprKind) const;
 
   QualType getSourceType() const {

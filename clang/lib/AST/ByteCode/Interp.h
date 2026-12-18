@@ -222,9 +222,9 @@ bool CheckDivRem(InterpState &S, CodePtr OpPC, const T &LHS, const T &RHS) {
       APSInt LHSInt = LHS.toAPSInt();
       SmallString<32> Trunc;
       (-LHSInt.extend(LHSInt.getBitWidth() + 1)).toString(Trunc, 10);
-      const SourceInfo &Loc = S.Current->getSource(OpPC);
       const Expr *E = S.Current->getExpr(OpPC);
-      S.CCEDiag(Loc, diag::note_constexpr_overflow) << Trunc << E->getType();
+      S.CCEDiag(S.Current->getSource(OpPC), diag::note_constexpr_overflow)
+          << Trunc << E->getType();
       return false;
     }
   }
@@ -609,8 +609,7 @@ inline bool Divc(InterpState &S, CodePtr OpPC) {
     unsigned Bits = LHSR.bitWidth();
 
     if (RHSR.isZero() && RHSI.isZero()) {
-      const SourceInfo &E = S.Current->getSource(OpPC);
-      S.FFDiag(E, diag::note_expr_divide_by_zero);
+      S.FFDiag(S.Current->getSource(OpPC), diag::note_expr_divide_by_zero);
       return false;
     }
 
@@ -632,8 +631,7 @@ inline bool Divc(InterpState &S, CodePtr OpPC) {
       return false;
 
     if (Den.isZero()) {
-      const SourceInfo &E = S.Current->getSource(OpPC);
-      S.FFDiag(E, diag::note_expr_divide_by_zero);
+      S.FFDiag(S.Current->getSource(OpPC), diag::note_expr_divide_by_zero);
       return false;
     }
 
@@ -1223,8 +1221,8 @@ inline bool CmpHelper<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
   // Function pointers cannot be compared in an ordered way.
   if (LHS.isFunctionPointer() || RHS.isFunctionPointer() ||
       LHS.isTypeidPointer() || RHS.isTypeidPointer()) {
-    const SourceInfo &Loc = S.Current->getSource(OpPC);
-    S.FFDiag(Loc, diag::note_constexpr_pointer_comparison_unspecified)
+    S.FFDiag(S.Current->getSource(OpPC),
+             diag::note_constexpr_pointer_comparison_unspecified)
         << LHS.toDiagnosticString(S.getASTContext())
         << RHS.toDiagnosticString(S.getASTContext());
     return false;
@@ -1236,8 +1234,8 @@ inline bool CmpHelper<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
   }
 
   if (!Pointer::hasSameBase(LHS, RHS)) {
-    const SourceInfo &Loc = S.Current->getSource(OpPC);
-    S.FFDiag(Loc, diag::note_constexpr_pointer_comparison_unspecified)
+    S.FFDiag(S.Current->getSource(OpPC),
+             diag::note_constexpr_pointer_comparison_unspecified)
         << LHS.toDiagnosticString(S.getASTContext())
         << RHS.toDiagnosticString(S.getASTContext());
     return false;
@@ -1298,8 +1296,8 @@ inline bool CmpHelperEQ<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
     if (P.isZero())
       continue;
     if (P.isWeak()) {
-      const SourceInfo &Loc = S.Current->getSource(OpPC);
-      S.FFDiag(Loc, diag::note_constexpr_pointer_weak_comparison)
+      S.FFDiag(S.Current->getSource(OpPC),
+               diag::note_constexpr_pointer_weak_comparison)
           << P.toDiagnosticString(S.getASTContext());
       return false;
     }
@@ -1341,14 +1339,14 @@ inline bool CmpHelperEQ<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
     return false;
 
   if (LHS.isOnePastEnd() && !RHS.isOnePastEnd()) {
-    const SourceInfo &Loc = S.Current->getSource(OpPC);
-    S.FFDiag(Loc, diag::note_constexpr_pointer_comparison_past_end)
+    S.FFDiag(S.Current->getSource(OpPC),
+             diag::note_constexpr_pointer_comparison_past_end)
         << LHS.toDiagnosticString(S.getASTContext());
     return false;
   }
   if (RHS.isOnePastEnd() && !LHS.isOnePastEnd()) {
-    const SourceInfo &Loc = S.Current->getSource(OpPC);
-    S.FFDiag(Loc, diag::note_constexpr_pointer_comparison_past_end)
+    S.FFDiag(S.Current->getSource(OpPC),
+             diag::note_constexpr_pointer_comparison_past_end)
         << RHS.toDiagnosticString(S.getASTContext());
     return false;
   }
@@ -1360,20 +1358,20 @@ inline bool CmpHelperEQ<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
     if (P.pointsToLiteral()) {
       const Expr *E = P.getRootExpr();
       if (isa<StringLiteral>(E)) {
-        const SourceInfo &Loc = S.Current->getSource(OpPC);
-        S.FFDiag(Loc, diag::note_constexpr_literal_comparison);
+        S.FFDiag(S.Current->getSource(OpPC),
+                 diag::note_constexpr_literal_comparison);
         return false;
       }
       if (const auto *CE = dyn_cast<CallExpr>(E);
           CE && isOpaqueConstantCall(CE)) {
-        const SourceInfo &Loc = S.Current->getSource(OpPC);
-        S.FFDiag(Loc, diag::note_constexpr_opaque_call_comparison)
+        S.FFDiag(S.Current->getSource(OpPC),
+                 diag::note_constexpr_opaque_call_comparison)
             << P.toDiagnosticString(S.getASTContext());
         return false;
       }
     } else if (P.isIntegralPointer()) {
-      const SourceInfo &Loc = S.Current->getSource(OpPC);
-      S.FFDiag(Loc, diag::note_constexpr_pointer_constant_comparison)
+      S.FFDiag(S.Current->getSource(OpPC),
+               diag::note_constexpr_pointer_constant_comparison)
           << LHS.toDiagnosticString(S.getASTContext())
           << RHS.toDiagnosticString(S.getASTContext());
       return false;
@@ -1381,8 +1379,8 @@ inline bool CmpHelperEQ<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
   }
 
   if (LHS.isUnknownSizeArray() && RHS.isUnknownSizeArray()) {
-    const SourceInfo &Loc = S.Current->getSource(OpPC);
-    S.FFDiag(Loc, diag::note_constexpr_pointer_comparison_zero_sized)
+    S.FFDiag(S.Current->getSource(OpPC),
+             diag::note_constexpr_pointer_comparison_zero_sized)
         << LHS.toDiagnosticString(S.getASTContext())
         << RHS.toDiagnosticString(S.getASTContext());
     return false;
@@ -1411,8 +1409,8 @@ inline bool CmpHelperEQ<MemberPointer>(InterpState &S, CodePtr OpPC,
   // constant.
   for (const auto &MP : {LHS, RHS}) {
     if (MP.isWeak()) {
-      const SourceInfo &Loc = S.Current->getSource(OpPC);
-      S.FFDiag(Loc, diag::note_constexpr_mem_pointer_weak_comparison)
+      S.FFDiag(S.Current->getSource(OpPC),
+               diag::note_constexpr_mem_pointer_weak_comparison)
           << MP.getMemberFunction();
       return false;
     }
@@ -1434,8 +1432,9 @@ inline bool CmpHelperEQ<MemberPointer>(InterpState &S, CodePtr OpPC,
   for (const auto &MP : {LHS, RHS}) {
     if (const CXXMethodDecl *MD = MP.getMemberFunction();
         MD && MD->isVirtual()) {
-      const SourceInfo &Loc = S.Current->getSource(OpPC);
-      S.CCEDiag(Loc, diag::note_constexpr_compare_virtual_mem_ptr) << MD;
+      S.CCEDiag(S.Current->getSource(OpPC),
+                diag::note_constexpr_compare_virtual_mem_ptr)
+          << MD;
     }
   }
 
@@ -2423,8 +2422,7 @@ bool InitElem(InterpState &S, CodePtr OpPC, uint32_t Idx) {
   if (Idx >= Desc->getNumElems()) {
     // CheckRange.
     if (S.getLangOpts().CPlusPlus) {
-      const SourceInfo &Loc = S.Current->getSource(OpPC);
-      S.FFDiag(Loc, diag::note_constexpr_access_past_end)
+      S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_access_past_end)
           << AK_Assign << S.Current->getRange(OpPC);
     }
     return false;
@@ -2460,8 +2458,7 @@ bool InitElemPop(InterpState &S, CodePtr OpPC, uint32_t Idx) {
   if (Idx >= Desc->getNumElems()) {
     // CheckRange.
     if (S.getLangOpts().CPlusPlus) {
-      const SourceInfo &Loc = S.Current->getSource(OpPC);
-      S.FFDiag(Loc, diag::note_constexpr_access_past_end)
+      S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_access_past_end)
           << AK_Assign << S.Current->getRange(OpPC);
     }
     return false;
@@ -2680,8 +2677,7 @@ bool SubOffset(InterpState &S, CodePtr OpPC) {
   return false;
 }
 
-inline bool GetOpaquePtr(InterpState &S, DeclOrExpr DOE,
-                         bool ConstexprUnknown) {
+inline bool GetOpaquePtr(InterpState &S, ASTSource DOE, bool ConstexprUnknown) {
   S.Stk.push<Pointer>(DOE, ConstexprUnknown);
   return true;
 }
@@ -3113,8 +3109,7 @@ static inline bool CastFixedPointIntegral(InterpState &S, CodePtr OpPC) {
 }
 
 static inline bool FnPtrCast(InterpState &S, CodePtr OpPC) {
-  const SourceInfo &E = S.Current->getSource(OpPC);
-  S.CCEDiag(E, diag::note_constexpr_invalid_cast)
+  S.CCEDiag(S.Current->getSource(OpPC), diag::note_constexpr_invalid_cast)
       << diag::ConstexprInvalidCastKind::ThisConversionOrReinterpret
       << S.getLangOpts().CPlusPlus << S.Current->getRange(OpPC);
   return true;
@@ -3236,8 +3231,8 @@ inline bool DoShift(InterpState &S, CodePtr OpPC, LT &LHS, RT &RHS,
   if (RHS.isNegative()) {
     // During constant-folding, a negative shift is an opposite shift. Such a
     // shift is not a constant expression.
-    const SourceInfo &Loc = S.Current->getSource(OpPC);
-    S.CCEDiag(Loc, diag::note_constexpr_negative_shift) << RHS.toAPSInt();
+    S.CCEDiag(S.Current->getSource(OpPC), diag::note_constexpr_negative_shift)
+        << RHS.toAPSInt();
     if (!S.noteUndefinedBehavior())
       return false;
 
@@ -3318,8 +3313,8 @@ inline bool DoShiftAP(InterpState &S, CodePtr OpPC, const APSInt &LHS,
   if (RHS.isNegative()) {
     // During constant-folding, a negative shift is an opposite shift. Such a
     // shift is not a constant expression.
-    const SourceInfo &Loc = S.Current->getSource(OpPC);
-    S.CCEDiag(Loc, diag::note_constexpr_negative_shift) << RHS; //.toAPSInt();
+    S.CCEDiag(S.Current->getSource(OpPC), diag::note_constexpr_negative_shift)
+        << RHS; //.toAPSInt();
     if (!S.noteUndefinedBehavior())
       return false;
     return DoShiftAP<LT, RT,

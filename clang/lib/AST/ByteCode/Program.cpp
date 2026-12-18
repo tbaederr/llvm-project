@@ -142,7 +142,7 @@ UnsignedOrNone Program::createGlobal(const Expr *E, QualType ExprType) {
   return std::nullopt;
 }
 
-UnsignedOrNone Program::createGlobal(DeclOrExpr D, QualType Ty, bool IsExtern,
+UnsignedOrNone Program::createGlobal(ASTSource D, QualType Ty, bool IsExtern,
                                      bool IsWeak, bool IsConstexprUnknown,
                                      const Expr *Init) {
   // Since this global variable is constexpr-unknown and a reference, register
@@ -336,10 +336,9 @@ Record *Program::getOrCreateRecord(const RecordDecl *RD) {
   return R;
 }
 
-Descriptor *Program::createDescriptor(DeclOrExpr D, const Type *Ty,
-                                      bool IsConst, bool IsTemporary,
-                                      bool IsMutable, bool IsVolatile,
-                                      const Expr *Init) {
+Descriptor *Program::createDescriptor(ASTSource D, const Type *Ty, bool IsConst,
+                                      bool IsTemporary, bool IsMutable,
+                                      bool IsVolatile, const Expr *Init) {
   // Classes and structures.
   if (const auto *RD = Ty->getAsRecordDecl()) {
     if (const auto *Record = getOrCreateRecord(RD))

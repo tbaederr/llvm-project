@@ -157,10 +157,10 @@ public:
   }
 
   /// Map a location to a source.
-  SourceInfo getSource(CodePtr PC) const;
+  ASTSource getSource(CodePtr PC) const;
   const Expr *getExpr(CodePtr PC) const { return getSource(PC).asExpr(); }
   SourceLocation getLocation(CodePtr PC) const {
-    return getSource(PC).getLoc();
+    return getSource(PC).getLocation();
   }
   SourceRange getRange(CodePtr PC) const { return getSource(PC).getRange(); }
 
