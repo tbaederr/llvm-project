@@ -167,7 +167,7 @@ Scope::Local EvalEmitter::createLocal(const Descriptor *D,
   return {D, Off};
 }
 
-bool EvalEmitter::jumpTrue(uint32_t Label, SourceInfo SI) {
+bool EvalEmitter::jumpTrue(uint32_t Label, ASTSource SI) {
   if (isActive()) {
     CurrentSource = SI;
     if (S.Stk.pop<bool>())
@@ -176,7 +176,7 @@ bool EvalEmitter::jumpTrue(uint32_t Label, SourceInfo SI) {
   return true;
 }
 
-bool EvalEmitter::jumpFalse(uint32_t Label, SourceInfo SI) {
+bool EvalEmitter::jumpFalse(uint32_t Label, ASTSource SI) {
   if (isActive()) {
     CurrentSource = SI;
     if (!S.Stk.pop<bool>())
@@ -185,7 +185,7 @@ bool EvalEmitter::jumpFalse(uint32_t Label, SourceInfo SI) {
   return true;
 }
 
-bool EvalEmitter::jump(uint32_t Label, SourceInfo SI) {
+bool EvalEmitter::jump(uint32_t Label, ASTSource SI) {
   if (isActive()) {
     CurrentSource = SI;
     CurrentLabel = ActiveLabel = Label;
@@ -229,7 +229,7 @@ bool EvalEmitter::speculate(const CallExpr *E, uint32_t EndLabel) {
   return this->emitBool(true, E);
 }
 
-template <PrimType OpType> bool EvalEmitter::emitRet(SourceInfo Info) {
+template <PrimType OpType> bool EvalEmitter::emitRet(ASTSource Info) {
   if (!isActive())
     return true;
 
@@ -238,7 +238,7 @@ template <PrimType OpType> bool EvalEmitter::emitRet(SourceInfo Info) {
   return true;
 }
 
-template <> bool EvalEmitter::emitRet<PT_MemberPtr>(SourceInfo Info) {
+template <> bool EvalEmitter::emitRet<PT_MemberPtr>(ASTSource Info) {
   if (!isActive())
     return true;
 
@@ -250,7 +250,7 @@ template <> bool EvalEmitter::emitRet<PT_MemberPtr>(SourceInfo Info) {
   return true;
 }
 
-template <> bool EvalEmitter::emitRet<PT_Ptr>(SourceInfo Info) {
+template <> bool EvalEmitter::emitRet<PT_Ptr>(ASTSource Info) {
   if (!isActive())
     return true;
 
@@ -317,12 +317,12 @@ template <> bool EvalEmitter::emitRet<PT_Ptr>(SourceInfo Info) {
   return true;
 }
 
-bool EvalEmitter::emitRetVoid(SourceInfo Info) {
+bool EvalEmitter::emitRetVoid(ASTSource Info) {
   EvalResult.setValid();
   return true;
 }
 
-bool EvalEmitter::emitRetValue(SourceInfo Info) {
+bool EvalEmitter::emitRetValue(ASTSource Info) {
   const auto &Ptr = S.Stk.pop<Pointer>();
 
   if (!EvalResult.checkDynamicAllocations(S, Ptr, Info))
@@ -342,7 +342,7 @@ bool EvalEmitter::emitRetValue(SourceInfo Info) {
   return false;
 }
 
-bool EvalEmitter::emitGetPtrLocal(uint32_t I, SourceInfo Info) {
+bool EvalEmitter::emitGetPtrLocal(uint32_t I, ASTSource Info) {
   if (!isActive())
     return true;
 
@@ -351,7 +351,7 @@ bool EvalEmitter::emitGetPtrLocal(uint32_t I, SourceInfo Info) {
   return true;
 }
 
-bool EvalEmitter::emitGetRefLocal(uint32_t I, SourceInfo Info) {
+bool EvalEmitter::emitGetRefLocal(uint32_t I, ASTSource Info) {
   if (!isActive())
     return true;
 
@@ -360,7 +360,7 @@ bool EvalEmitter::emitGetRefLocal(uint32_t I, SourceInfo Info) {
 }
 
 template <PrimType OpType>
-bool EvalEmitter::emitGetLocal(uint32_t I, SourceInfo Info) {
+bool EvalEmitter::emitGetLocal(uint32_t I, ASTSource Info) {
   if (!isActive())
     return true;
 
@@ -376,7 +376,7 @@ bool EvalEmitter::emitGetLocal(uint32_t I, SourceInfo Info) {
 }
 
 template <PrimType OpType>
-bool EvalEmitter::emitSetLocal(uint32_t I, SourceInfo Info) {
+bool EvalEmitter::emitSetLocal(uint32_t I, ASTSource Info) {
   if (!isActive())
     return true;
 
@@ -391,7 +391,7 @@ bool EvalEmitter::emitSetLocal(uint32_t I, SourceInfo Info) {
   return true;
 }
 
-bool EvalEmitter::emitDestroy(uint32_t I, SourceInfo Info) {
+bool EvalEmitter::emitDestroy(uint32_t I, ASTSource Info) {
   if (!isActive())
     return true;
 
@@ -403,7 +403,7 @@ bool EvalEmitter::emitDestroy(uint32_t I, SourceInfo Info) {
   return true;
 }
 
-bool EvalEmitter::emitGetLocalEnabled(uint32_t I, SourceInfo Info) {
+bool EvalEmitter::emitGetLocalEnabled(uint32_t I, ASTSource Info) {
   if (!isActive())
     return true;
 
@@ -414,7 +414,7 @@ bool EvalEmitter::emitGetLocalEnabled(uint32_t I, SourceInfo Info) {
   return true;
 }
 
-bool EvalEmitter::emitEnableLocal(uint32_t I, SourceInfo Info) {
+bool EvalEmitter::emitEnableLocal(uint32_t I, ASTSource Info) {
   if (!isActive())
     return true;
 

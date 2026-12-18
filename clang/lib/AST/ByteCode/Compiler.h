@@ -14,11 +14,11 @@
 #define LLVM_CLANG_AST_INTERP_BYTECODEEXPRGEN_H
 
 #include "ByteCodeEmitter.h"
-#include "DeclOrExpr.h"
 #include "EvalEmitter.h"
 #include "Pointer.h"
 #include "PrimType.h"
 #include "Record.h"
+#include "Source.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/StmtVisitor.h"
@@ -329,8 +329,8 @@ protected:
                                 bool Toplevel = false);
   VarCreationState visitDecl(const VarDecl *VD);
   /// Visit an APValue.
-  bool visitAPValue(const APValue &Val, PrimType ValType, SourceInfo Info);
-  bool visitAPValueInitializer(const APValue &Val, SourceInfo Info, QualType T,
+  bool visitAPValue(const APValue &Val, PrimType ValType, ASTSource Info);
+  bool visitAPValueInitializer(const APValue &Val, ASTSource Info, QualType T,
                                bool IsCompleteClass = true);
   /// Visit the given decl as if we have a reference to it.
   bool visitDeclRef(const ValueDecl *D, const Expr *E);
@@ -346,16 +346,16 @@ protected:
                      bool Activate, bool IsOperatorCall);
 
   /// Creates a local primitive value.
-  unsigned allocateLocalPrimitive(DeclOrExpr Decl, PrimType Ty, bool IsConst,
+  unsigned allocateLocalPrimitive(ASTSource Decl, PrimType Ty, bool IsConst,
                                   bool IsVolatile = false,
                                   ScopeKind SC = ScopeKind::Block);
 
   /// Allocates a space storing a local given its type.
-  UnsignedOrNone allocateLocal(DeclOrExpr Decl, QualType Ty = QualType(),
+  UnsignedOrNone allocateLocal(ASTSource Decl, QualType Ty = QualType(),
                                ScopeKind = ScopeKind::Block);
   /// Like allocateLocal(), but doesn't add the local to a scope. The caller
   /// registers it once it's constructed.
-  std::optional<Scope::Local> allocateLocalUnscoped(DeclOrExpr Decl,
+  std::optional<Scope::Local> allocateLocalUnscoped(ASTSource Decl,
                                                     QualType Ty = QualType());
   UnsignedOrNone allocateTemporary(const Expr *E);
 
@@ -382,15 +382,15 @@ private:
   bool visitAssignment(const Expr *LHS, const Expr *RHS, const Expr *E);
 
   /// Emits an APSInt constant.
-  bool emitConst(const llvm::APSInt &Value, PrimType Ty, SourceInfo Info);
-  bool emitConst(const llvm::APInt &Value, PrimType Ty, SourceInfo Info);
+  bool emitConst(const llvm::APSInt &Value, PrimType Ty, ASTSource Info);
+  bool emitConst(const llvm::APInt &Value, PrimType Ty, ASTSource Info);
   bool emitConst(const llvm::APSInt &Value, const Expr *E);
   bool emitConst(const llvm::APInt &Value, const Expr *E) {
     return emitConst(Value, classifyPrim(E), E);
   }
 
   /// Emits an integer constant.
-  template <typename T> bool emitConst(T Value, PrimType Ty, SourceInfo Info);
+  template <typename T> bool emitConst(T Value, PrimType Ty, ASTSource Info);
   template <typename T> bool emitConst(T Value, const Expr *E);
   bool emitBool(bool V, const Expr *E) override {
     return this->emitConst(V, E);
@@ -434,10 +434,10 @@ private:
   bool emitComplexBoolCast(const Expr *E);
   bool emitComplexComparison(const Expr *LHS, const Expr *RHS,
                              const BinaryOperator *E);
-  bool emitRecordDestructionPop(const Record *R, SourceInfo Loc);
-  bool emitDestructionPop(const Descriptor *Desc, SourceInfo Loc);
-  bool emitDummyPtr(DeclOrExpr D, const Expr *E, bool CU = false);
-  bool emitFloat(const APFloat &F, SourceInfo Info);
+  bool emitRecordDestructionPop(const Record *R, ASTSource Loc);
+  bool emitDestructionPop(const Descriptor *Desc, ASTSource Loc);
+  bool emitDummyPtr(ASTSource D, const Expr *E, bool CU = false);
+  bool emitFloat(const APFloat &F, ASTSource Info);
   unsigned collectBaseOffset(const QualType BaseType,
                              const QualType DerivedType);
   bool emitLambdaStaticInvokerBody(const CXXMethodDecl *MD);

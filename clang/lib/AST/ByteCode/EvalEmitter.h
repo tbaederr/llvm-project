@@ -63,7 +63,7 @@ public:
   void cleanup();
 
   /// Returns the source location of the current opcode.
-  SourceInfo getSource(CodePtr PC) const override { return CurrentSource; }
+  ASTSource getSource(CodePtr PC) const override { return CurrentSource; }
 
   bool constantFolding() const {
     return S.EvalMode == EvaluationMode::ConstantFold;
@@ -96,9 +96,9 @@ protected:
   virtual bool emitBool(bool V, const Expr *E) = 0;
 
   /// Emits jumps.
-  bool jumpTrue(uint32_t Label, SourceInfo SI);
-  bool jumpFalse(uint32_t Label, SourceInfo SI);
-  bool jump(uint32_t Label, SourceInfo SI);
+  bool jumpTrue(uint32_t Label, ASTSource SI);
+  bool jumpFalse(uint32_t Label, ASTSource SI);
+  bool jump(uint32_t Label, ASTSource SI);
   bool fallthrough(uint32_t Label);
   /// Speculative execution.
   bool speculate(const CallExpr *E, uint32_t EndLabel);
@@ -117,7 +117,7 @@ protected:
   llvm::DenseMap<const ParmVarDecl *, FuncParam> Params;
   /// Local descriptors.
   llvm::SmallVector<SmallVector<Local, 2>, 1> Descriptors;
-  std::optional<SourceInfo> LocOverride = std::nullopt;
+  std::optional<ASTSource> LocOverride = std::nullopt;
 
   bool hasLambdaCapture(const Decl *D) const { return false; }
 
@@ -150,7 +150,7 @@ private:
   void updateGlobalTemporaries();
 
   /// Location of the current instruction.
-  SourceInfo CurrentSource;
+  ASTSource CurrentSource;
 
   /// Next label ID to generate - first label is 1.
   uint32_t NextLabel = 1;

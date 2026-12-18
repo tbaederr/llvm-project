@@ -179,7 +179,7 @@ public:
   const Scope &getScope(unsigned Idx) const { return Scopes[Idx]; }
 
   /// Returns the source information at a given PC.
-  SourceInfo getSource(CodePtr PC) const;
+  ASTSource getSource(CodePtr PC) const;
 
   /// Checks if the function is valid to call.
   bool isValid() const { return IsValid; }

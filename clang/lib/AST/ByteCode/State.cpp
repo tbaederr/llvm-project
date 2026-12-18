@@ -48,11 +48,11 @@ OptionalDiagnostic State::FFDiag(const Expr *E, diag::kind DiagId,
   return OptionalDiagnostic();
 }
 
-OptionalDiagnostic State::FFDiag(SourceInfo SI, diag::kind DiagId,
+OptionalDiagnostic State::FFDiag(ASTSource SI, diag::kind DiagId,
                                  unsigned ExtraNotes) {
   EvalStatus.DiagEmitted = true;
   if (EvalStatus.Diag)
-    return diag(SI.getLoc(), DiagId, ExtraNotes, /*IsFFDiag=*/true);
+    return diag(SI.getLocation(), DiagId, ExtraNotes, /*IsFFDiag=*/true);
   setActiveDiagnostic(false);
   return OptionalDiagnostic();
 }
@@ -78,9 +78,9 @@ OptionalDiagnostic State::CCEDiag(const Expr *E, diag::kind DiagId,
   return CCEDiag(E->getExprLoc(), DiagId, ExtraNotes);
 }
 
-OptionalDiagnostic State::CCEDiag(SourceInfo SI, diag::kind DiagId,
+OptionalDiagnostic State::CCEDiag(ASTSource SI, diag::kind DiagId,
                                   unsigned ExtraNotes) {
-  return CCEDiag(SI.getLoc(), DiagId, ExtraNotes);
+  return CCEDiag(SI.getLocation(), DiagId, ExtraNotes);
 }
 
 OptionalDiagnostic State::Note(SourceLocation Loc, diag::kind DiagId) {
@@ -89,10 +89,10 @@ OptionalDiagnostic State::Note(SourceLocation Loc, diag::kind DiagId) {
   return OptionalDiagnostic(&addDiag(Loc, DiagId));
 }
 
-OptionalDiagnostic State::Note(SourceInfo SI, diag::kind DiagId) {
+OptionalDiagnostic State::Note(ASTSource SI, diag::kind DiagId) {
   if (!hasActiveDiagnostic())
     return OptionalDiagnostic();
-  return OptionalDiagnostic(&addDiag(SI.getLoc(), DiagId));
+  return OptionalDiagnostic(&addDiag(SI.getLocation(), DiagId));
 }
 
 DiagnosticBuilder State::report(SourceLocation Loc, diag::kind DiagId) {

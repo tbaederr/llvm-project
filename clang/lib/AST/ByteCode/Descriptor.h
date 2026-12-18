@@ -14,16 +14,15 @@
 #define LLVM_CLANG_AST_INTERP_DESCRIPTOR_H
 
 #include "../ExprConstShared.h"
-#include "DeclOrExpr.h"
 #include "InitMap.h"
 #include "PrimType.h"
+#include "Source.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/Expr.h"
 
 namespace clang {
 namespace interp {
 class Record;
-class SourceInfo;
 struct Descriptor;
 enum PrimType : uint8_t;
 
@@ -126,7 +125,7 @@ struct InlineDescriptor {
 struct Descriptor final {
 private:
   /// Original declaration, used to emit the error message.
-  const DeclOrExpr Source;
+  const ASTSource Source;
   const Type *SourceType = nullptr;
   /// Size of an element, in host bytes.
   const unsigned ElemSize;
@@ -169,41 +168,41 @@ public:
   const BlockDtorFn DtorFn = nullptr;
 
   /// Allocates a descriptor for a primitive.
-  Descriptor(DeclOrExpr D, const Type *SourceTy, PrimType Type, bool IsConst,
+  Descriptor(ASTSource D, const Type *SourceTy, PrimType Type, bool IsConst,
              bool IsTemporary, bool IsMutable, bool IsVolatile);
 
   /// Allocates a descriptor for an array of primitives.
-  Descriptor(DeclOrExpr D, const Type *SourceTy, PrimType Type, size_t NumElems,
+  Descriptor(ASTSource D, const Type *SourceTy, PrimType Type, size_t NumElems,
              bool IsConst, bool IsTemporary, bool IsMutable, bool IsVolatile);
 
   /// Allocates a descriptor for an array of primitives of unknown size.
-  Descriptor(DeclOrExpr D, PrimType Type, bool IsConst, bool IsTemporary,
+  Descriptor(ASTSource D, PrimType Type, bool IsConst, bool IsTemporary,
              UnknownSize);
 
   /// Allocates a descriptor for an array of composites.
-  Descriptor(DeclOrExpr D, const Type *SourceTy, const Descriptor *Elem,
+  Descriptor(ASTSource D, const Type *SourceTy, const Descriptor *Elem,
              unsigned NumElems, bool IsConst, bool IsTemporary, bool IsMutable);
 
   /// Allocates a descriptor for an array of composites of unknown size.
-  Descriptor(DeclOrExpr D, const Descriptor *Elem, bool IsTemporary,
+  Descriptor(ASTSource D, const Descriptor *Elem, bool IsTemporary,
              UnknownSize);
 
   /// Allocates a descriptor for a record.
-  Descriptor(DeclOrExpr D, const Record *R, bool IsConst, bool IsTemporary,
+  Descriptor(ASTSource D, const Record *R, bool IsConst, bool IsTemporary,
              bool IsMutable, bool IsVolatile);
 
   /// Allocates a dummy descriptor.
-  Descriptor(DeclOrExpr D);
+  Descriptor(ASTSource D);
 
   QualType getType() const;
   QualType getElemQualType() const;
   QualType getDataType(const ASTContext &Ctx) const;
   SourceLocation getLocation() const { return Source.getLocation(); }
-  SourceInfo getLoc() const;
+  ASTSource getLoc() const { return Source; }
 
   const Decl *asDecl() const { return Source.asDecl(); }
   const Expr *asExpr() const { return Source.asExpr(); }
-  DeclOrExpr getSource() const { return Source; }
+  ASTSource getSource() const { return Source; }
 
   const ValueDecl *asValueDecl() const {
     return dyn_cast_if_present<ValueDecl>(asDecl());

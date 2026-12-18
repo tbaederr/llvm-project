@@ -75,7 +75,7 @@ def ArgEnumDecl : ArgType { let Name = "const EnumDecl *"; }
 def ArgTypePtr : ArgType { let Name = "const Type *"; }
 def ArgVoidPtr : ArgType { let Name = "const void *"; }
 def ArgReflectionKind : ArgType { let Name = "ReflectionKind"; }
-def ArgDeclOrExpr : ArgType { let Name = "DeclOrExpr"; }
+def ArgASTSource : ArgType { let Name = "ASTSource"; }
 def ArgCtorDecl : ArgType { let Name = "const CXXConstructorDecl *"; }
 
 //===----------------------------------------------------------------------===//
@@ -635,7 +635,7 @@ def AddOffset : Opcode {
 }
 
 def GetOpaquePtr : SuccessOpcode {
-  let Args = [ArgDeclOrExpr, ArgBool];
+  let Args = [ArgASTSource, ArgBool];
 }
 
 // [Pointer, Integral] -> [Pointer]

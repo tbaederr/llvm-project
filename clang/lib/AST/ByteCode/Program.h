@@ -13,12 +13,10 @@
 #ifndef LLVM_CLANG_AST_INTERP_PROGRAM_H
 #define LLVM_CLANG_AST_INTERP_PROGRAM_H
 
-#include "DeclOrExpr.h"
 #include "Function.h"
 #include "Pointer.h"
 #include "PrimType.h"
 #include "Record.h"
-#include "Reflect.h"
 #include "Source.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/Support/Allocator.h"
@@ -113,7 +111,7 @@ public:
   Record *getOrCreateRecord(const RecordDecl *RD);
 
   /// Creates a descriptor for a primitive type.
-  Descriptor *createDescriptor(DeclOrExpr D, PrimType T,
+  Descriptor *createDescriptor(ASTSource D, PrimType T,
                                const Type *SourceTy = nullptr,
                                bool IsConst = false, bool IsTemporary = false,
                                bool IsMutable = false,
@@ -123,7 +121,7 @@ public:
   }
 
   /// Creates a descriptor for a composite type.
-  Descriptor *createDescriptor(DeclOrExpr D, const Type *Ty,
+  Descriptor *createDescriptor(ASTSource D, const Type *Ty,
                                bool IsConst = false, bool IsTemporary = false,
                                bool IsMutable = false, bool IsVolatile = false,
                                const Expr *Init = nullptr);
@@ -160,7 +158,7 @@ public:
 private:
   friend class DeclScope;
 
-  UnsignedOrNone createGlobal(DeclOrExpr D, QualType Ty, bool IsExtern,
+  UnsignedOrNone createGlobal(ASTSource D, QualType Ty, bool IsExtern,
                               bool IsWeak, bool IsConstexprUnknown,
                               const Expr *Init = nullptr);
 
