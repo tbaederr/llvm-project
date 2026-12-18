@@ -1414,8 +1414,9 @@ Decl *Parser::ParseFunctionBody(Decl *D, ParseScope &BodyScope) {
       Actions.ActOnFinishFunctionBody(D, nullptr);
       return D;
     }
-  } else
+  } else if (isa_and_nonnull<CXXConstructorDecl>(D)) {
     Actions.ActOnDefaultCtorInitializers(D);
+  }
 
   return ParseFunctionStatementBody(D, BodyScope);
 }
