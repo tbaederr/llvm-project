@@ -7541,6 +7541,10 @@ public:
                                 Scope *UDLScope = nullptr,
                                 ConversionAction Action = CA_ToLiteralEncoding);
 
+  ExprResult ActOnSimpleStringLiteral(Token StringToken, Scope *UDLScope,
+                                ConversionAction Action = CA_ToLiteralEncoding);
+
+
   ExprResult ActOnUnevaluatedStringLiteral(ArrayRef<Token> StringToks);
 
   /// ControllingExprOrType is either an opaque pointer coming out of a

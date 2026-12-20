@@ -2274,6 +2274,63 @@ Sema::ExpandFunctionLocalPredefinedMacros(ArrayRef<Token> Toks) {
   return ExpandedToks;
 }
 
+ExprResult Sema::ActOnSimpleStringLiteral(Token StringToken, Scope *UDLScope,
+                                    ConversionAction Action) {
+  assert(!getLangOpts().MicrosoftExt);
+
+  // Defer to the general path for:
+  //  - invalid tokens (length < 2, e.g. from a broken PCH),
+  //  - u8"..." (needs the C++20/C23 compat warning),
+  //  - a ud-suffix ("abc"_x), i.e. a raw last byte other than '"'.
+  if (StringToken.getLength() < 2 ||
+      StringToken.is(tok::utf8_string_literal))
+    return ActOnStringLiteral(StringToken, UDLScope, Action);
+
+  const char *TokEnd = getSourceManager().getCharacterData(
+                           StringToken.getLocation()) +
+                       StringToken.getLength();
+  if (TokEnd[-1] != '"')
+    return ActOnStringLiteral(StringToken, UDLScope, Action);
+
+  StringLiteralParser Literal(ArrayRef(&StringToken, 1), PP,
+                              StringLiteralEvalMethod::Evaluated, Action);
+  if (Literal.hadError)
+    return ExprError();
+
+
+  QualType CharTy = Context.CharTy;
+  StringLiteralKind Kind = StringLiteralKind::Ordinary;
+  if (Literal.isWide()) {
+    CharTy = Context.getWideCharType();
+    Kind = StringLiteralKind::Wide;
+  } else if (Literal.isUTF8()) {
+    if (getLangOpts().Char8)
+      CharTy = Context.Char8Ty;
+    else if (getLangOpts().C23)
+      CharTy = Context.UnsignedCharTy;
+    Kind = StringLiteralKind::UTF8;
+  } else if (Literal.isUTF16()) {
+    CharTy = Context.Char16Ty;
+    Kind = StringLiteralKind::UTF16;
+  } else if (Literal.isUTF32()) {
+    CharTy = Context.Char32Ty;
+    Kind = StringLiteralKind::UTF32;
+  } else if (Literal.isPascal()) {
+    CharTy = Context.UnsignedCharTy;
+  }
+  QualType StrTy =
+      Context.getStringLiteralArrayType(CharTy, Literal.GetNumStringChars());
+
+  SourceLocation Loc = StringToken.getLocation();
+
+  // Pass &StringTokLocs[0], StringTokLocs.size() to factory!
+  StringLiteral *Lit = StringLiteral::Create(
+      Context, Literal.GetString(), Kind, Literal.Pascal, StrTy, ArrayRef(&Loc, 1));
+  assert(Literal.getUDSuffix().empty());
+  return Lit;
+}
+
+
 ExprResult Sema::ActOnStringLiteral(ArrayRef<Token> StringToks, Scope *UDLScope,
                                     ConversionAction Action) {
   assert(!StringToks.empty() && "Must have at least one string!");

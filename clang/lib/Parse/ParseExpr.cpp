@@ -3007,15 +3007,28 @@ ExprResult Parser::ParseStringLiteralExpression(bool AllowUserDefinedLiteral,
   assert(tokenIsLikeStringLiteral(Tok, getLangOpts()) &&
          "Not a string-literal-like token!");
 
+
+
+  Token FirstStringTok = Tok;
+  ConsumeAnyToken();
+  if (!Unevaluated && !tokenIsLikeStringLiteral(Tok, getLangOpts()) && !getLangOpts().MicrosoftExt) {
+    return Actions.ActOnSimpleStringLiteral(
+        FirstStringTok, AllowUserDefinedLiteral ? getCurScope() : nullptr, CA);
+
+
+  }
+
+
   // String concatenation.
   // Note: some keywords like __FUNCTION__ are not considered to be strings
   // for concatenation purposes, unless Microsoft extensions are enabled.
   SmallVector<Token, 4> StringToks;
+  StringToks.push_back(FirstStringTok);
 
-  do {
+  while (tokenIsLikeStringLiteral(Tok, getLangOpts())) {
     StringToks.push_back(Tok);
     ConsumeAnyToken();
-  } while (tokenIsLikeStringLiteral(Tok, getLangOpts()));
+  }
 
   if (Unevaluated) {
     assert(!AllowUserDefinedLiteral && "UDL are always evaluated");
