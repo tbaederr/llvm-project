@@ -2286,11 +2286,31 @@ ExprResult Sema::ActOnSimpleStringLiteral(Token StringToken, Scope *UDLScope,
       StringToken.is(tok::utf8_string_literal))
     return ActOnStringLiteral(StringToken, UDLScope, Action);
 
-  const char *TokEnd = getSourceManager().getCharacterData(
-                           StringToken.getLocation()) +
-                       StringToken.getLength();
+  const char *TokStart =
+      getSourceManager().getCharacterData(StringToken.getLocation());
+  const char *TokEnd = TokStart + StringToken.getLength();
   if (TokEnd[-1] != '"')
     return ActOnStringLiteral(StringToken, UDLScope, Action);
+
+  // Trivial literal: the value is the source bytes between the quotes, so
+  // skip StringLiteralParser. Requires:
+  //  - plain "..." (no prefix, not raw), no trigraphs/line splices,
+  //  - no escapes and ASCII only (no encoding diagnostics or widening),
+  //  - no execution charset conversion,
+  //  - length within the smallest ext_string_too_long limit.
+  // E.g. "hello" qualifies; "a\n", R"(x)" and "\p..." don't.
+  constexpr unsigned MinStringLengthLimit = 509; // C89 5.2.4.1
+  StringRef Body(TokStart + 1, StringToken.getLength() - 2);
+  if (StringToken.is(tok::string_literal) && !StringToken.needsCleaning() &&
+      TokStart[0] == '"' && Body.size() <= MinStringLengthLimit &&
+      !PP.getTextEncoding().getConverter(Action) &&
+      llvm::all_of(Body, [](char C) { return isASCII(C) && C != '\\'; })) {
+    QualType StrTy = Context.getStringLiteralArrayType(Context.CharTy,
+                                                       Body.size());
+    SourceLocation Loc = StringToken.getLocation();
+    return StringLiteral::Create(Context, Body, StringLiteralKind::Ordinary,
+                                 /*Pascal=*/false, StrTy, ArrayRef(&Loc, 1));
+  }
 
   StringLiteralParser Literal(ArrayRef(&StringToken, 1), PP,
                               StringLiteralEvalMethod::Evaluated, Action);
